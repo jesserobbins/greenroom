@@ -270,6 +270,58 @@ ok "wrapper CLAUDE.md is preserved on re-run (write-if-absent)"
 
 ok "sync wires workspace, access, and map for a multi-repo wrapper"
 
+# --- 93. sync REFRESHES a greenroom-authored wrapper AGENTS.md
+#          (refresh-if-authored). write_agents_md was write-if-absent, so a
+#          wrapper scaffolded by an older greenroom kept that release's
+#          orientation text forever: template rewords never reached existing
+#          wrappers, and the only remedy on offer ("delete it to regenerate")
+#          loses any line the user added. Authored text now refreshes to the
+#          current render; hand-edited text is still never touched. ---
+refresh_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+mkdir -p "$T/refresh"
+"$SCRIPT" new refreshme --init-public --parent "$T/refresh" >/dev/null
+wr="$T/refresh/refreshme"
+# Fixture: the wrapper as an older release wrote it (superseded generation 002),
+# plus the current render to compare against. Both from the shipped templates.
+python3 - \
+  "$refresh_root/skills/greenroom/templates/legacy/wrapper_AGENTS.002.md" \
+  "$refresh_root/skills/greenroom/templates/wrapper_AGENTS.md" \
+  "$wr/AGENTS.md" "$T/refresh/expected.md" <<'PY'
+import pathlib, sys
+legacy, current, target, expected = (pathlib.Path(p) for p in sys.argv[1:5])
+subs = {"{{PROJECT_NAME}}": "refreshme", "{{CANONICAL_DIR_NAME}}": "refreshme-public"}
+
+def render(p):
+    text = p.read_text()
+    for k, v in subs.items():
+        text = text.replace(k, v)
+    return text
+
+target.write_text(render(legacy))
+expected.write_text(render(current))
+PY
+cmp -s "$wr/AGENTS.md" "$T/refresh/expected.md" \
+  && fail "test bug: the superseded-generation fixture already equals the current render"
+refresh_out="$("$SCRIPT" sync --wrapper "$wr")"
+cmp -s "$wr/AGENTS.md" "$T/refresh/expected.md" \
+  || fail "sync did not refresh a greenroom-authored wrapper AGENTS.md to the current template"
+case "$refresh_out" in
+  *"AGENTS.md:"*"(refreshed)"*) ;;
+  *) fail "sync did not report the wrapper AGENTS.md as (refreshed): $refresh_out" ;;
+esac
+ok "sync refreshes a greenroom-authored wrapper AGENTS.md to the current template"
+
+# the same file, now carrying a line the user added, is hand-edited: leave it.
+printf '\n<!-- local note -->\n' >> "$wr/AGENTS.md"
+hand_out="$("$SCRIPT" sync --wrapper "$wr")"
+grep -q '<!-- local note -->' "$wr/AGENTS.md" \
+  || fail "sync clobbered a hand-edited wrapper AGENTS.md"
+case "$hand_out" in
+  *"AGENTS.md:"*"(exists)"*) ;;
+  *) fail "sync did not report a hand-edited wrapper AGENTS.md as (exists): $hand_out" ;;
+esac
+ok "sync leaves a hand-edited wrapper AGENTS.md untouched"
+
 # --- upgrade: a legacy em-dash window.title is refreshed; a custom one is kept ---
 python3 - "$ws" <<'PY'
 import json, sys

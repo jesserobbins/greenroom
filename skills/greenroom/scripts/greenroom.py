@@ -553,15 +553,21 @@ def write_agents_md(
 ) -> tuple[Path, str]:
     """Write the wrapper-root AGENTS.md (the neutral core instruction file).
 
-    Write-if-absent: never clobber a hand-edited file. Delete it to regenerate.
+    Refresh-if-authored: text greenroom wrote itself -- the current render or any
+    superseded generation in templates/legacy/ -- is rewritten to the current
+    render, so a template reword reaches wrappers that already exist. Anything
+    else is hand-edited and is never clobbered.
     """
     path = wrapper / "AGENTS.md"
-    if path.exists():
-        return path, "exists"
     subs = {
         "{{PROJECT_NAME}}": project_name,
         "{{CANONICAL_DIR_NAME}}": canonical or f"{project_name}-public",
     }
+    if path.exists():
+        if path.read_text().rstrip() not in _authored_wrapper_renders(subs):
+            return path, "exists"
+        path.write_text(render_template("wrapper_AGENTS.md", subs))
+        return path, "refreshed"
     path.write_text(render_template("wrapper_AGENTS.md", subs))
     return path, "created"
 
