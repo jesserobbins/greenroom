@@ -12,3 +12,6 @@ __pycache__/
 
 # Claude Code local settings (granted dirs for the wrapper layout; never published)
 .claude/settings.local.json
+
+# Local tool output (timestamped, rewritten each scan)
+.netwatch
