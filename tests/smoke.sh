@@ -2318,10 +2318,17 @@ else
   ok "(root) unreadable-AGENTS.md skip not testable; fast path still checked below"
 fi
 cp "$wu/AGENTS.md" "$T/unread/agents.before"
+# Byte equality alone would pass even if sync rewrote identical bytes. Pin the
+# mtime to an old timestamp and require it unchanged too, proving the file was
+# not rewritten. stat: darwin uses -f %m, GNU coreutils -c %Y.
+touch -t 202001010000 "$wu/AGENTS.md"
+agents_mtime="$(stat -f %m "$wu/AGENTS.md" 2>/dev/null || stat -c %Y "$wu/AGENTS.md")"
 second_out="$(GREENROOM_TEST_NO_EDITOR=1 "$SCRIPT" sync --wrapper "$wu" 2>&1)" \
   || fail "current: second sync exited non-zero (out: $second_out)"
 cmp -s "$wu/AGENTS.md" "$T/unread/agents.before" \
   || fail "current: second sync rewrote an already-current AGENTS.md"
+[ "$(stat -f %m "$wu/AGENTS.md" 2>/dev/null || stat -c %Y "$wu/AGENTS.md")" = "$agents_mtime" ] \
+  || fail "current: second sync rewrote (mtime changed on) an already-current AGENTS.md"
 echo "$second_out" | grep -q "AGENTS.md.*(current)" \
   || fail "current: second sync did not report the already-current state (out: $second_out)"
 ok "sync reports (current) and does not rewrite an already-current AGENTS.md"
