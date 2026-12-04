@@ -582,11 +582,23 @@ def write_agents_md(
     }
     canonical_candidates = sorted(set(repos) | {f"{project_name}-public"})
     if path.exists():
-        if path.read_text().rstrip() not in _authored_wrapper_renders(
+        try:
+            existing = path.read_text().rstrip()
+        except (OSError, UnicodeDecodeError) as exc:
+            warn(f"{path} could not be read ({exc}); leaving it untouched")
+            return path, "skipped (unreadable)"
+        if existing not in _authored_wrapper_renders(
             project_name, canonical_candidates
         ):
             return path, "exists"
-        path.write_text(render_template("wrapper_AGENTS.md", subs))
+        rendered = render_template("wrapper_AGENTS.md", subs)
+        if existing == rendered.rstrip():
+            return path, "current"
+        try:
+            path.write_text(rendered)
+        except OSError as exc:
+            warn(f"{path} could not be written ({exc}); leaving it untouched")
+            return path, "skipped (unwritable)"
         return path, "refreshed"
     path.write_text(render_template("wrapper_AGENTS.md", subs))
     return path, "created"

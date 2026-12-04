@@ -2291,4 +2291,35 @@ mkrepo "$wc2/demotest2-public"
   || fail "canon: sync clobbered a hand-edited AGENTS.md after the canonical moved"
 ok "sync still leaves a hand-edited AGENTS.md alone when the canonical moved"
 
+# --- 95. an unreadable AGENTS.md is skipped with a warning, and an
+#          already-current AGENTS.md is not rewritten. Root ignores file
+#          permissions, so the chmod leg only means something as a normal
+#          user; run it anyway when it can work, and always exercise the
+#          no-rewrite fast path. ---
+mkdir -p "$T/unread"
+"$SCRIPT" new unreadtest --parent "$T/unread" >/dev/null
+wu="$T/unread/unreadtest"
+if [ "$(id -u)" != 0 ]; then
+  cp "$wu/AGENTS.md" "$T/unread/agents.bak"
+  chmod 000 "$wu/AGENTS.md"
+  unread_out="$(GREENROOM_TEST_NO_EDITOR=1 "$SCRIPT" sync --wrapper "$wu" 2>&1)" \
+    || fail "unread: sync exited non-zero on an unreadable AGENTS.md (out: $unread_out)"
+  chmod 644 "$wu/AGENTS.md"
+  cmp -s "$wu/AGENTS.md" "$T/unread/agents.bak" \
+    || fail "unread: sync modified an unreadable AGENTS.md"
+  echo "$unread_out" | grep -q "skipped (unreadable)" \
+    || fail "unread: sync did not report the unreadable skip (out: $unread_out)"
+  ok "sync skips an unreadable wrapper AGENTS.md with a warning and exits 0"
+else
+  ok "(root) unreadable-AGENTS.md skip not testable; fast path still checked below"
+fi
+cp "$wu/AGENTS.md" "$T/unread/agents.before"
+second_out="$(GREENROOM_TEST_NO_EDITOR=1 "$SCRIPT" sync --wrapper "$wu" 2>&1)" \
+  || fail "current: second sync exited non-zero (out: $second_out)"
+cmp -s "$wu/AGENTS.md" "$T/unread/agents.before" \
+  || fail "current: second sync rewrote an already-current AGENTS.md"
+echo "$second_out" | grep -q "AGENTS.md.*(current)" \
+  || fail "current: second sync did not report the already-current state (out: $second_out)"
+ok "sync reports (current) and does not rewrite an already-current AGENTS.md"
+
 echo "all $pass checks passed"
