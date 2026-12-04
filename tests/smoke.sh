@@ -232,6 +232,9 @@ grep -q "workspace map" "$T/multi/README.md" || fail "sync did not write the rep
 grep -q 'cd .* && <your-agent>' "$T/multi/README.md" || fail "README does not lead with the launch primitive"
 grep -q '/greenroom:sync\|greenroom.py sync' "$T/multi/README.md" || fail "README references a non-runnable sync command"
 grep -q 'Launch your agent here, at the wrapper' "$T/multi/README.md" || fail "README trailing paragraph must point launches at the wrapper, not a sub-repo"
+grep -q 'What each tool reads' "$T/multi/README.md" \
+  || fail "README map lacks the tool table"
+ok "README map carries the tool table"
 
 # --- marker migration: a README with an OLD begin-marker variant (pre-rename,
 # embedding the then-current command name) must still be detected and rewritten

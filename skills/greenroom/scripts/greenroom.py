@@ -508,6 +508,18 @@ def _readme_block(project_name: str, repos: list[str], canonical: Optional[str])
             "to wire it in.",
             "",
         ]
+    lines += [
+        "### What each tool reads",
+        "",
+        "| Tool | What it reads here |",
+        "|---|---|",
+        "| Codex, Cursor, Aider, Copilot, Windsurf, Zed, Warp, Jules, Devin, Duet, Dot, Evener, most new agents | `AGENTS.md`, natively |",
+        "| Claude Code | `CLAUDE.md` (one-line pointer to `AGENTS.md`) |",
+        "| Gemini CLI | `.gemini/settings.json` (points at `AGENTS.md`) |",
+        "| VS Code family | open `<project>.code-workspace` if present |",
+        "| Zed, JetBrains, Helix, vim | open the wrapper folder; terminal is the entry point |",
+        "",
+    ]
     lines += ["| Repo | Role |", "|---|---|"]
     for r in _ordered_folders(repos, canonical):
         marker = " *(canonical)*" if r == canonical else ""
