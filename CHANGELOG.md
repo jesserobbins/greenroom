@@ -27,7 +27,25 @@ reaches a stable release.
 - `sync` now rewrites a wrapper `AGENTS.md` whose text matches a
   greenroom-authored render — the current template or any snapshotted legacy
   generation — and reports `(refreshed)`. A hand-edited file is still left
-  alone. This refresh matching is new in this release.
+  alone. This refresh matching is new in this release, and matching now also
+  covers a canonical that no longer exists under its rendered name (a private
+  repo renamed after the wrapper was scaffolded): the file's own "Where to
+  work" line supplies the render-time canonical, so the stale text refreshes
+  to the current render instead of persisting behind `(exists)`. Migration
+  from a legacy `CLAUDE.md` matches the same widened set, so a wrapper whose
+  canonical moved between render and sync still migrates instead of being
+  falsely reported as hand-edited.
+- A plain `sync` now respects the wrapper's configured public name: when the
+  existing `AGENTS.md` matches an authored render naming a repo that still
+  exists, that repo stays canonical — `--canonical` overrides it, and a real
+  `*-public` repo that is not already canonical is still promoted to it.
+- `AGENTS.md` is written atomically (temp file in the wrapper directory, then
+  `os.replace`), so a crash mid-write can no longer leave empty or partial
+  content that a later sync would misclassify as hand-edited. On a write
+  failure the original file is left intact and sync reports
+  `skipped (unwritable)`; an unparseable or unreadable file reports
+  `skipped (unreadable)`. An already-current file reports `(current)` and is
+  left byte-for-byte untouched.
 
 ### Fixed
 - `tests/smoke.sh` is hermetic against a user's global gitignore: `mkrepo` now
