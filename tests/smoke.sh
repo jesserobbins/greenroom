@@ -736,6 +736,7 @@ mkdir -p "$T/m6test"
   git init -q master-repo
   git -C master-repo config user.email t@t
   git -C master-repo config user.name t
+  git -C master-repo config core.excludesfile /dev/null
   # Start on master branch (default for older git).
   git -C master-repo symbolic-ref HEAD refs/heads/master
   echo x > master-repo/README.md
@@ -771,6 +772,7 @@ mkdir -p "$T/m7test"
   git init -q slash-repo
   git -C slash-repo config user.email t@t
   git -C slash-repo config user.name t
+  git -C slash-repo config core.excludesfile /dev/null
   git -C slash-repo symbolic-ref HEAD refs/heads/release/stable
   echo x > slash-repo/README.md
   git -C slash-repo add -A
