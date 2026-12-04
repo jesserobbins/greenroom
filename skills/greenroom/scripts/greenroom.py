@@ -732,7 +732,10 @@ def _authored_canonical_in(
 
 
 def migrate_claude_to_agents(
-    wrapper: Path, project_name: str, canonical: Optional[str]
+    wrapper: Path,
+    project_name: str,
+    repos: list[str],
+    canonical: Optional[str],
 ) -> Optional[tuple[Path, str]]:
     """Migrate a greenroom-authored CLAUDE.md to AGENTS.md + pointer, in place.
 
@@ -740,9 +743,13 @@ def migrate_claude_to_agents(
 
     Detection rule: CLAUDE.md content (normalized) equals what greenroom would
     write from the wrapper_AGENTS.md template -- the current one, or ANY
-    superseded generation in templates/legacy/ -- with the same
-    project/canonical subs. If it matches none of them, it is hand-edited and
-    left alone.
+    superseded generation in templates/legacy/ -- rendered with ANY canonical
+    dir name greenroom could have used: each repo now under the wrapper, the
+    `<project>-public` fallback, and the canonical name the file's own "Where
+    to work" line records (a repo that has since been renamed or removed). If
+    it matches none of them, it is hand-edited and left alone. A legacy CLAUDE.md
+    rendered with the private repo as canonical stays migratable even after a
+    public repo appears and moves the current canonical.
 
     The legacy generations are load-bearing, not housekeeping. The wrappers that
     still need this migration were scaffolded by an OLDER greenroom, so their
@@ -763,16 +770,8 @@ def migrate_claude_to_agents(
     if not claude_path.exists():
         return None
 
-    subs = {
-        "{{PROJECT_NAME}}": project_name,
-        "{{CANONICAL_DIR_NAME}}": canonical or f"{project_name}-public",
-    }
-    expected = render_template("wrapper_AGENTS.md", subs)
-
     actual = claude_path.read_text()
-    if actual.rstrip() not in _authored_wrapper_renders(
-        project_name, [subs["{{CANONICAL_DIR_NAME}}"]]
-    ):
+    if _authored_canonical_in(actual, project_name, repos) is None:
         warn(
             f"CLAUDE.md looks hand-edited; add `@AGENTS.md` at the top yourself "
             f"or let it stand. Migration skipped for {claude_path}"
@@ -781,6 +780,11 @@ def migrate_claude_to_agents(
 
     # Greenroom-authored: write AGENTS.md with the content, overwrite CLAUDE.md
     # to be the pointer.
+    subs = {
+        "{{PROJECT_NAME}}": project_name,
+        "{{CANONICAL_DIR_NAME}}": canonical or f"{project_name}-public",
+    }
+    expected = render_template("wrapper_AGENTS.md", subs)
     agents_path.write_text(expected)
     claude_path.write_text("@AGENTS.md\n")
     info(f"  migrated: CLAUDE.md → AGENTS.md + pointer ({wrapper})")
@@ -1475,7 +1479,7 @@ def cmd_sync(args: argparse.Namespace) -> None:
     if canonical not in repos:
         die(f"canonical '{canonical}' is not a repo under {wrapper}; choices: {', '.join(repos)}")
 
-    migrate_claude_to_agents(wrapper, project_name, canonical)  # legacy layout migration
+    migrate_claude_to_agents(wrapper, project_name, repos, canonical)  # legacy layout migration
 
     if should_write_workspace(wrapper, getattr(args, "workspace", None)):
         workspace_path = write_code_workspace(wrapper, project_name, repos, canonical)

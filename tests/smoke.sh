@@ -2374,4 +2374,29 @@ grep -q '`demo-public/`' "$wv/AGENTS.md" \
   || fail "vanish: refreshed AGENTS.md does not name the new public repo as canonical"
 ok "sync recovers an authored AGENTS.md whose canonical repo was renamed away"
 
+# --- 98. migration survives a canonical that moved between render and sync.
+#          A wrapper scaffolded without a public repo renders AGENTS.md (and
+#          the legacy CLAUDE.md layout) with the PRIVATE repo as canonical.
+#          Migration matched only that single canonical's renders, so once the
+#          public repo appeared and moved the canonical, the legacy CLAUDE.md
+#          matched nothing, sync falsely warned "hand-edited" and skipped --
+#          then write_agents_md created a fresh AGENTS.md, the pointer never
+#          replaced CLAUDE.md, and agents_path.exists() blocked every future
+#          migration. Match on the widened candidate set (including the
+#          file-derived canonical) and write the CURRENT render. ---
+mkdir -p "$T/migpub"
+"$SCRIPT" new migpubtest --parent "$T/migpub" >/dev/null
+wmp="$T/migpub/migpubtest"
+grep -q '`migpubtest-private/`' "$wmp/AGENTS.md" \
+  || fail "migpub setup: AGENTS.md does not name the private repo as canonical"
+mv "$wmp/AGENTS.md" "$wmp/CLAUDE.md"   # simulate the legacy layout, private-canonical render
+mkrepo "$wmp/migpubtest-public"
+"$SCRIPT" sync --wrapper "$wmp" >/dev/null 2>&1 || true
+[ -f "$wmp/AGENTS.md" ] || fail "migpub: legacy CLAUDE.md was not migrated after the canonical moved"
+[ "$(cat "$wmp/CLAUDE.md")" = "@AGENTS.md" ] \
+  || fail "migpub: CLAUDE.md not replaced with pointer (got: $(cat "$wmp/CLAUDE.md"))"
+grep -q '`migpubtest-public/`' "$wmp/AGENTS.md" \
+  || fail "migpub: migrated AGENTS.md does not name the public repo as canonical"
+ok "migration migrates a legacy CLAUDE.md rendered with a since-moved canonical"
+
 echo "all $pass checks passed"
