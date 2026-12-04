@@ -2349,4 +2349,29 @@ echo "$pubname_out" | grep -q "AGENTS.md.*(current)" \
   || fail "pubname: sync with the configured canonical did not report (current) (out: $pubname_out)"
 ok "plain sync keeps a configured custom public name as canonical"
 
+# --- 97. sync recovers an authored AGENTS.md whose canonical repo NO LONGER
+#          exists under its rendered name. A wrapper scaffolded with
+#          --private-name private (no public repo) renders AGENTS.md naming
+#          `private`. After the user renames private/ to demo-private/ and
+#          adds demo-public/, `private` is in no candidate set built from the
+#          directory listing, so the file matched no render and sync reported
+#          (exists) with stale text persisting. The file's own "Where to
+#          work" line records the render-time canonical; sync must match on
+#          it and refresh to the current selection (demo-public, the new
+#          public repo). A hand-edited file still never matches (whole-file
+#          match), so nothing new gets clobbered. ---
+mkdir -p "$T/vanish"
+"$SCRIPT" new demo --parent "$T/vanish" --private-name private >/dev/null
+wv="$T/vanish/demo"
+grep -q '`private/`' "$wv/AGENTS.md" \
+  || fail "vanish setup: AGENTS.md does not name the private repo as canonical"
+mv "$wv/private" "$wv/demo-private"
+mkrepo "$wv/demo-public"
+vanish_out="$("$SCRIPT" sync --wrapper "$wv" 2>&1)"
+echo "$vanish_out" | grep -q "AGENTS.md.*(refreshed)" \
+  || fail "vanish: sync did not refresh an AGENTS.md whose canonical repo was renamed away (out: $vanish_out)"
+grep -q '`demo-public/`' "$wv/AGENTS.md" \
+  || fail "vanish: refreshed AGENTS.md does not name the new public repo as canonical"
+ok "sync recovers an authored AGENTS.md whose canonical repo was renamed away"
+
 echo "all $pass checks passed"

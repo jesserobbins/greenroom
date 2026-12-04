@@ -568,28 +568,27 @@ def write_agents_md(
     Refresh-if-authored: text greenroom wrote itself -- the current render or any
     superseded generation in templates/legacy/, rendered with ANY canonical dir
     name greenroom could have used -- each repo now under the wrapper, or the
-    `<project>-public` fallback it applies before a public repo exists -- is
-    rewritten to the current render, so a template reword reaches wrappers that
-    already exist and a canonical that moved (wrapper scaffolded before its
-    public repo, then the public repo appeared) still refreshes instead of
-    going stale behind an `(exists)`. Anything else is hand-edited and is never
-    clobbered.
+    `<project>-public` fallback it applies before a public repo exists, plus
+    the canonical name the file's own "Where to work" line records (a repo
+    that has since been renamed or removed) -- is rewritten to the current
+    render, so a template reword reaches wrappers that already exist and a
+    canonical that moved (wrapper scaffolded before its public repo, then the
+    public repo appeared) still refreshes instead of going stale behind an
+    `(exists)`. Matching stays whole-file against authored renders only:
+    anything else is hand-edited and is never clobbered.
     """
     path = wrapper / "AGENTS.md"
     subs = {
         "{{PROJECT_NAME}}": project_name,
         "{{CANONICAL_DIR_NAME}}": canonical or f"{project_name}-public",
     }
-    canonical_candidates = sorted(set(repos) | {f"{project_name}-public"})
     if path.exists():
         try:
             existing = path.read_text().rstrip()
         except (OSError, UnicodeDecodeError) as exc:
             warn(f"{path} could not be read ({exc}); leaving it untouched")
             return path, "skipped (unreadable)"
-        if existing not in _authored_wrapper_renders(
-            project_name, canonical_candidates
-        ):
+        if _authored_canonical_in(existing, project_name, repos) is None:
             return path, "exists"
         rendered = render_template("wrapper_AGENTS.md", subs)
         if existing == rendered.rstrip():
