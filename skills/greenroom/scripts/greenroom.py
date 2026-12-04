@@ -561,22 +561,30 @@ def write_workspace_readme(
 
 
 def write_agents_md(
-    wrapper: Path, project_name: str, canonical: Optional[str]
+    wrapper: Path, project_name: str, repos: list[str], canonical: Optional[str]
 ) -> tuple[Path, str]:
     """Write the wrapper-root AGENTS.md (the neutral core instruction file).
 
     Refresh-if-authored: text greenroom wrote itself -- the current render or any
-    superseded generation in templates/legacy/ -- is rewritten to the current
-    render, so a template reword reaches wrappers that already exist. Anything
-    else is hand-edited and is never clobbered.
+    superseded generation in templates/legacy/, rendered with ANY canonical dir
+    name greenroom could have used -- each repo now under the wrapper, or the
+    `<project>-public` fallback it applies before a public repo exists -- is
+    rewritten to the current render, so a template reword reaches wrappers that
+    already exist and a canonical that moved (wrapper scaffolded before its
+    public repo, then the public repo appeared) still refreshes instead of
+    going stale behind an `(exists)`. Anything else is hand-edited and is never
+    clobbered.
     """
     path = wrapper / "AGENTS.md"
     subs = {
         "{{PROJECT_NAME}}": project_name,
         "{{CANONICAL_DIR_NAME}}": canonical or f"{project_name}-public",
     }
+    canonical_candidates = sorted(set(repos) | {f"{project_name}-public"})
     if path.exists():
-        if path.read_text().rstrip() not in _authored_wrapper_renders(subs):
+        if path.read_text().rstrip() not in _authored_wrapper_renders(
+            project_name, canonical_candidates
+        ):
             return path, "exists"
         path.write_text(render_template("wrapper_AGENTS.md", subs))
         return path, "refreshed"
@@ -648,25 +656,34 @@ def write_greenroom_marker(wrapper: Path) -> Path:
     return path
 
 
-def _authored_wrapper_renders(subs: dict[str, str]) -> set[str]:
+def _authored_wrapper_renders(
+    project_name: str, canonical_values: "list[str] | tuple[str, ...]"
+) -> set[str]:
     """Every wrapper-orientation text greenroom has ever written, normalized.
 
-    The current wrapper_AGENTS.md plus each superseded generation in
-    templates/legacy/. A missing or unreadable legacy dir is not fatal: the
-    current template alone still matches wrappers from this release.
+    For each candidate canonical dir name: the current wrapper_AGENTS.md plus
+    each superseded generation in templates/legacy/, rendered with that
+    canonical. A missing or unreadable legacy dir is not fatal: the current
+    template alone still matches wrappers from this release.
     """
-    renders = {render_template("wrapper_AGENTS.md", subs).rstrip()}
-    legacy_dir = TEMPLATES_DIR / "legacy"
-    if not legacy_dir.is_dir():
-        return renders
-    for path in sorted(legacy_dir.glob("wrapper_AGENTS.*.md")):
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+    renders: set[str] = set()
+    for canonical in canonical_values:
+        subs = {
+            "{{PROJECT_NAME}}": project_name,
+            "{{CANONICAL_DIR_NAME}}": canonical,
+        }
+        renders.add(render_template("wrapper_AGENTS.md", subs).rstrip())
+        legacy_dir = TEMPLATES_DIR / "legacy"
+        if not legacy_dir.is_dir():
             continue
-        for k, v in subs.items():
-            text = text.replace(k, v)
-        renders.add(text.rstrip())
+        for path in sorted(legacy_dir.glob("wrapper_AGENTS.*.md")):
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            for k, v in subs.items():
+                text = text.replace(k, v)
+            renders.add(text.rstrip())
     return renders
 
 
@@ -709,7 +726,9 @@ def migrate_claude_to_agents(
     expected = render_template("wrapper_AGENTS.md", subs)
 
     actual = claude_path.read_text()
-    if actual.rstrip() not in _authored_wrapper_renders(subs):
+    if actual.rstrip() not in _authored_wrapper_renders(
+        project_name, [subs["{{CANONICAL_DIR_NAME}}"]]
+    ):
         warn(
             f"CLAUDE.md looks hand-edited; add `@AGENTS.md` at the top yourself "
             f"or let it stand. Migration skipped for {claude_path}"
@@ -1219,7 +1238,7 @@ def cmd_retrofit(args: argparse.Namespace) -> None:
     grant_paths = write_all_grants(wrapper, repos)  # Claude adapter: stray-launch safety net
     write_per_repo_claude_pointers(wrapper, repos)  # per-repo CLAUDE.md where AGENTS.md exists
     readme_path, readme_state = write_workspace_readme(wrapper, project_name, repos, canonical)
-    agents_path, agents_state = write_agents_md(wrapper, project_name, canonical)
+    agents_path, agents_state = write_agents_md(wrapper, project_name, repos, canonical)
     claude_path, claude_state = write_claude_pointer(wrapper)  # Claude adapter: wrapper pointer
     gemini_path, gemini_state = write_gemini_settings(wrapper)  # Gemini adapter
     write_greenroom_marker(wrapper)  # editor-neutral wrapper identity
@@ -1321,7 +1340,7 @@ def cmd_new(args: argparse.Namespace) -> None:
     grant_paths = write_all_grants(wrapper, repos)  # Claude adapter: stray-launch safety net
     write_per_repo_claude_pointers(wrapper, repos)  # per-repo CLAUDE.md where AGENTS.md exists
     readme_path, readme_state = write_workspace_readme(wrapper, project_name, repos, canonical)
-    agents_path, agents_state = write_agents_md(wrapper, project_name, canonical)
+    agents_path, agents_state = write_agents_md(wrapper, project_name, repos, canonical)
     claude_path, claude_state = write_claude_pointer(wrapper)  # Claude adapter: wrapper pointer
     gemini_path, gemini_state = write_gemini_settings(wrapper)  # Gemini adapter
     write_greenroom_marker(wrapper)  # editor-neutral wrapper identity
@@ -1387,7 +1406,7 @@ def cmd_sync(args: argparse.Namespace) -> None:
     grant_paths = write_all_grants(wrapper, repos)  # Claude adapter: stray-launch safety net
     write_per_repo_claude_pointers(wrapper, repos)  # per-repo CLAUDE.md where AGENTS.md exists
     readme_path, readme_state = write_workspace_readme(wrapper, project_name, repos, canonical)
-    agents_path, agents_state = write_agents_md(wrapper, project_name, canonical)
+    agents_path, agents_state = write_agents_md(wrapper, project_name, repos, canonical)
     claude_path, claude_state = write_claude_pointer(wrapper)  # Claude adapter: wrapper pointer
     gemini_path, gemini_state = write_gemini_settings(wrapper)  # Gemini adapter
     write_greenroom_marker(wrapper)  # editor-neutral wrapper identity

@@ -2261,4 +2261,34 @@ manifest_version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/
   || fail "plugin.json version is $manifest_version but the newest changelog heading is $newest_heading"
 ok "every released changelog heading has its link definition, and matches plugin.json"
 
+# --- 94. sync refreshes a wrapper AGENTS.md rendered with a STALE canonical.
+#          A wrapper scaffolded before its public repo existed was rendered
+#          with canonical = repos[0] (the private repo). When the public repo
+#          later appears, choose_canonical moves to it -- and matching only the
+#          current canonical's render reclassified the authored file as
+#          hand-edited, leaving stale text that named the wrong canonical. ---
+mkdir -p "$T/canon"
+"$SCRIPT" new demotest --parent "$T/canon" >/dev/null
+wc="$T/canon/demotest"
+grep -q 'demotest-private' "$wc/AGENTS.md" \
+  || fail "canon setup: new without --init-public did not render the private repo as canonical"
+mkrepo "$wc/demotest-public"
+canon_out="$("$SCRIPT" sync --wrapper "$wc")"
+echo "$canon_out" | grep -q "AGENTS.md.*(refreshed)" \
+  || fail "canon: sync did not refresh the AGENTS.md rendered with the stale canonical (out: $canon_out)"
+grep -q 'demotest-public' "$wc/AGENTS.md" \
+  || fail "canon: refreshed AGENTS.md still names the old canonical"
+ok "sync refreshes an authored AGENTS.md whose canonical moved after the public repo appeared"
+
+# Same scenario, hand-edited file: still untouched.
+mkdir -p "$T/canon2"
+"$SCRIPT" new demotest2 --parent "$T/canon2" >/dev/null
+wc2="$T/canon2/demotest2"
+printf '# my own agent notes\n' > "$wc2/AGENTS.md"
+mkrepo "$wc2/demotest2-public"
+"$SCRIPT" sync --wrapper "$wc2" >/dev/null
+[ "$(cat "$wc2/AGENTS.md")" = "# my own agent notes" ] \
+  || fail "canon: sync clobbered a hand-edited AGENTS.md after the canonical moved"
+ok "sync still leaves a hand-edited AGENTS.md alone when the canonical moved"
+
 echo "all $pass checks passed"
