@@ -2399,4 +2399,52 @@ grep -q '`migpubtest-public/`' "$wmp/AGENTS.md" \
   || fail "migpub: migrated AGENTS.md does not name the public repo as canonical"
 ok "migration migrates a legacy CLAUDE.md rendered with a since-moved canonical"
 
+# --- 99. the AGENTS.md write is atomic: temp file in the wrapper dir, then
+#          os.replace. A plain write_text truncates the destination before
+#          writing, so a crash mid-write leaves empty/partial content that the
+#          next sync classifies as hand-edited. Hard to fault-inject in bash,
+#          so assert the mechanism instead: after a refresh (and after a
+#          fresh create), no .tmp residue remains in the wrapper. ---
+mkdir -p "$T/atomic"
+"$SCRIPT" new atomictest --parent "$T/atomic" >/dev/null
+wa="$T/atomic/atomictest"
+[ -z "$(find "$wa" -maxdepth 1 -name '*.tmp')" ] \
+  || fail "atomic: create left a temp file behind"
+mkrepo "$wa/atomictest-public"
+"$SCRIPT" sync --wrapper "$wa" >/dev/null 2>&1
+grep -q '`atomictest-public/`' "$wa/AGENTS.md" \
+  || fail "atomic setup: sync did not refresh the AGENTS.md"
+[ -z "$(find "$wa" -maxdepth 1 -name '*.tmp')" ] \
+  || fail "atomic: refresh left a temp file behind"
+ok "AGENTS.md writes are atomic and leave no temp-file residue"
+
+# The suite already fault-injects via python imports (block 3), so assert the
+# mechanism directly too: a refresh whose os.replace fails leaves the original
+# file's content intact and no temp residue.
+SCRIPT="$SCRIPT" python3 - "$wa" <<'PY'
+import importlib.util, os, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("pd", os.environ["SCRIPT"])
+pd = importlib.util.module_from_spec(spec); spec.loader.exec_module(pd)
+wrapper = Path(sys.argv[1])
+path = wrapper / "AGENTS.md"
+before = path.read_text()
+orig = os.replace
+def flaky(src, dst):
+    raise OSError("simulated crash mid-replace")
+os.replace = flaky
+try:
+    _, state = pd.write_agents_md(
+        wrapper, "atomictest", ["atomictest-private", "atomictest-public"],
+        "atomictest-private")  # a different canonical forces the refresh write
+finally:
+    os.replace = orig
+assert state == "skipped (unwritable)", f"expected skipped (unwritable), got {state!r}"
+assert path.read_text() == before, "failed replace did not leave the original intact"
+assert [p.name for p in wrapper.iterdir() if p.name.endswith(".tmp")] == [], \
+    "failed replace left a temp file behind"
+print("ok")
+PY
+ok "a failed AGENTS.md replace leaves the original file intact with no temp residue"
+
 echo "all $pass checks passed"

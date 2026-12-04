@@ -594,12 +594,16 @@ def write_agents_md(
         if existing == rendered.rstrip():
             return path, "current"
         try:
-            path.write_text(rendered)
+            _write_text_atomic(path, rendered)
         except OSError as exc:
             warn(f"{path} could not be written ({exc}); leaving it untouched")
             return path, "skipped (unwritable)"
         return path, "refreshed"
-    path.write_text(render_template("wrapper_AGENTS.md", subs))
+    try:
+        _write_text_atomic(path, render_template("wrapper_AGENTS.md", subs))
+    except OSError as exc:
+        warn(f"{path} could not be written ({exc})")
+        raise
     return path, "created"
 
 
@@ -729,6 +733,25 @@ def _authored_canonical_in(
         if stripped in _authored_wrapper_renders(project_name, [canonical]):
             return canonical
     return None
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    """Write `text` to `path` atomically: temp file in the same dir, then replace.
+
+    A plain write_text truncates the destination before writing, so a crash
+    mid-write leaves empty or partial content -- which the next sync then
+    classifies as hand-edited, permanently stranding the file. The temp file
+    lives in the destination's directory so os.replace's rename stays within
+    one filesystem; either step failing removes the temp file and leaves the
+    original untouched.
+    """
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def migrate_claude_to_agents(
