@@ -23,6 +23,7 @@ mkrepo() {
   git -C "$1" symbolic-ref HEAD refs/heads/main    # name the default branch before the first commit
   git -C "$1" config user.email t@t
   git -C "$1" config user.name t
+  git -C "$1" config core.excludesfile /dev/null   # hermetic: a user's global ignore (e.g. NOTES.md, which matches notes.md on a case-insensitive Mac volume) must not hide test fixtures
   echo x > "$1/README.md"
   git -C "$1" add -A
   git -C "$1" commit -qm init
@@ -425,6 +426,12 @@ cm="$w/CLAUDE.md"
 [ -f "$cm" ] || fail "new did not write wrapper CLAUDE.md"
 [ "$(cat "$cm")" = "@AGENTS.md" ] || fail "wrapper CLAUDE.md content is not '@AGENTS.md' (got: $(cat "$cm"))"
 ok "Claude pointer CLAUDE.md contains exactly '@AGENTS.md'"
+
+grep -q '## What each tool reads' "$w/AGENTS.md" \
+  || fail "wrapper AGENTS.md lacks the what-each-tool-reads table"
+grep -q '## Commit messages' "$w/AGENTS.md" \
+  || fail "wrapper AGENTS.md lacks the commit-message section"
+ok "wrapper AGENTS.md carries the tool table and commit-message hint"
 
 # --- 10. Gemini adapter sets contextFileName = AGENTS.md ---
 gf="$w/.gemini/settings.json"
