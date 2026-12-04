@@ -2326,4 +2326,27 @@ echo "$second_out" | grep -q "AGENTS.md.*(current)" \
   || fail "current: second sync did not report the already-current state (out: $second_out)"
 ok "sync reports (current) and does not rewrite an already-current AGENTS.md"
 
+# --- 96. plain sync keeps the wrapper's CONFIGURED public name as canonical.
+#          A wrapper scaffolded with --public-name source renders AGENTS.md
+#          naming `source` as canonical. A later plain sync re-derived the
+#          canonical from the bare directory listing (choose_canonical with no
+#          known_public), picked the first repo alphabetically, and REFRESHED
+#          the file down to that name -- un-publishing the configured public
+#          repo. The authored file greenroom is about to rewrite is itself
+#          evidence of the configuration; sync must keep it unless --canonical
+#          overrides it or a real *-public repo appears to promote to. ---
+mkdir -p "$T/pubname"
+"$SCRIPT" new demo --parent "$T/pubname" --init-public --public-name source >/dev/null
+wp="$T/pubname/demo"
+grep -q '`source/`' "$wp/AGENTS.md" \
+  || fail "pubname setup: AGENTS.md does not name source as canonical"
+pubname_out="$("$SCRIPT" sync --wrapper "$wp" 2>&1)"
+echo "$pubname_out" | grep -q "AGENTS.md.*(exists)" \
+  && fail "pubname: plain sync reclassified the authored AGENTS.md as hand-edited (out: $pubname_out)"
+grep -q '`source/`' "$wp/AGENTS.md" \
+  || fail "pubname: plain sync downgraded the configured public name (out: $pubname_out)"
+echo "$pubname_out" | grep -q "AGENTS.md.*(current)" \
+  || fail "pubname: sync with the configured canonical did not report (current) (out: $pubname_out)"
+ok "plain sync keeps a configured custom public name as canonical"
+
 echo "all $pass checks passed"

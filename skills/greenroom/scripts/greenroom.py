@@ -699,6 +699,39 @@ def _authored_wrapper_renders(
     return renders
 
 
+def _canonical_names_in(text: str) -> list[str]:
+    """Canonical dir names a wrapper orientation file itself names.
+
+    Every wrapper template generation renders the canonical repo into its
+    "Where to work" section as ``- `<name>/` -- the public code ...``. That
+    line is the file's own record of which canonical it was rendered with --
+    including a name for a repo that has since been renamed or removed, which
+    no directory listing can supply.
+    """
+    return re.findall(r"^- `([a-z0-9-]+)/` -- the public code", text, re.MULTILINE)
+
+
+def _authored_canonical_in(
+    text: str, project_name: str, repos: list[str]
+) -> Optional[str]:
+    """The canonical used by the authored render that matches `text`, or None.
+
+    Candidates: every repo now under the wrapper, the `<project>-public`
+    fallback, and the canonical name the file itself names (so a render whose
+    repo has since been renamed away still matches its own text). Matching
+    stays whole-file against authored renders only -- a hand-edited file
+    matches no candidate and returns None, exactly as before.
+    """
+    candidates = sorted(
+        set(repos) | {f"{project_name}-public"} | set(_canonical_names_in(text))
+    )
+    stripped = text.rstrip()
+    for canonical in candidates:
+        if stripped in _authored_wrapper_renders(project_name, [canonical]):
+            return canonical
+    return None
+
+
 def migrate_claude_to_agents(
     wrapper: Path, project_name: str, canonical: Optional[str]
 ) -> Optional[tuple[Path, str]]:
@@ -1378,6 +1411,40 @@ def cmd_new(args: argparse.Namespace) -> None:
     print_repo_creation_offer(wrapper, repos)
 
 
+def _sync_canonical(
+    wrapper: Path, project_name: str, repos: list[str], explicit: Optional[str]
+) -> Optional[str]:
+    """Pick sync's canonical, respecting the wrapper's configured public name.
+
+    The AGENTS.md greenroom is about to rewrite is itself evidence of the
+    wrapper's configured public name: if it matches an authored render whose
+    canonical is a repo that still exists here, a plain sync must keep that
+    choice -- `choose_canonical(repos)` re-derives canonical from the bare
+    directory listing and downgrades a custom public name (e.g.
+    `--public-name source`) to the first repo alphabetically. Order: an
+    explicit --canonical wins; then a `*-public` repo promotes when it is not
+    already the file's canonical (a public repo appearing later must still be
+    adopted); then the file's own canonical, if that repo still exists; then
+    the plain directory-listing fallback.
+    """
+    if explicit:
+        return explicit
+    agents_path = wrapper / "AGENTS.md"
+    file_canonical: Optional[str] = None
+    if agents_path.exists():
+        try:
+            existing = agents_path.read_text()
+        except (OSError, UnicodeDecodeError):
+            existing = ""
+        file_canonical = _authored_canonical_in(existing, project_name, repos)
+    public = next((r for r in repos if r.endswith("-public")), None)
+    if public is not None and public != file_canonical:
+        return public
+    if file_canonical and file_canonical in repos:
+        return file_canonical
+    return choose_canonical(repos)
+
+
 def cmd_sync(args: argparse.Namespace) -> None:
     """Re-scan a wrapper and (re)write the workspace + agent wiring + map.
 
@@ -1405,7 +1472,7 @@ def cmd_sync(args: argparse.Namespace) -> None:
         die(f"no git repos found under {wrapper}")
 
     project_name = args.name or wrapper.name
-    canonical = args.canonical or choose_canonical(repos)
+    canonical = _sync_canonical(wrapper, project_name, repos, args.canonical)
     if canonical not in repos:
         die(f"canonical '{canonical}' is not a repo under {wrapper}; choices: {', '.join(repos)}")
 
