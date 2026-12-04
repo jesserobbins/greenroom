@@ -234,6 +234,8 @@ grep -q '/greenroom:sync\|greenroom.py sync' "$T/multi/README.md" || fail "READM
 grep -q 'Launch your agent here, at the wrapper' "$T/multi/README.md" || fail "README trailing paragraph must point launches at the wrapper, not a sub-repo"
 grep -q 'What each tool reads' "$T/multi/README.md" \
   || fail "README map lacks the tool table"
+grep -q '### Repos' "$T/multi/README.md" \
+  || fail "README map lacks the ### Repos heading before the repo table"
 ok "README map carries the tool table"
 
 # --- marker migration: a README with an OLD begin-marker variant (pre-rename,

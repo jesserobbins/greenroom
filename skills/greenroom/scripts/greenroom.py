@@ -520,7 +520,7 @@ def _readme_block(project_name: str, repos: list[str], canonical: Optional[str])
         "| Zed, JetBrains, Helix, vim | open the wrapper folder; terminal is the entry point |",
         "",
     ]
-    lines += ["| Repo | Role |", "|---|---|"]
+    lines += ["### Repos", "", "| Repo | Role |", "|---|---|"]
     for r in _ordered_folders(repos, canonical):
         marker = " *(canonical)*" if r == canonical else ""
         lines.append(f"| `{r}/`{marker} | {_repo_role(r)} |")
