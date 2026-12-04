@@ -19,9 +19,15 @@ reaches a stable release.
 - The same guidance lands in `references/layout.md`, `references/workspace.md`,
   `docs/design.md`, and the private-repo template, so a new agent reads one
   consistent story no matter which file it loads first.
-- Existing wrappers pick all of this up through the usual `sync`
+- Existing wrappers pick all of this up through the `sync`
   refresh-if-authored rule; generation 003 of the wrapper template is
   snapshotted under `templates/legacy/` so older wrappers still migrate.
+
+### Changed
+- `sync` now rewrites a wrapper `AGENTS.md` whose text matches a
+  greenroom-authored render — the current template or any snapshotted legacy
+  generation — and reports `(refreshed)`. A hand-edited file is still left
+  alone. This refresh matching is new in this release.
 
 ### Fixed
 - `tests/smoke.sh` is hermetic against a user's global gitignore: `mkrepo` now
