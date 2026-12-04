@@ -2,7 +2,9 @@
 
 These files are not templates that greenroom writes. They are the wrapper
 orientation texts that **earlier releases** of greenroom wrote, kept so that
-`migrate_claude_to_agents` can still recognize its own past output.
+`migrate_claude_to_agents` can still recognize its own past output, and so the
+`sync` refresh path (`write_agents_md`) can still recognize a wrapper that
+earlier releases rendered.
 
 ## Why they are here
 
@@ -17,8 +19,15 @@ longer matches. `sync` then skips the migration and tells the user their file
 looks hand-edited, which is wrong. The wrapper is stranded, and the user is
 given a false reason.
 
-`migrate_claude_to_agents` therefore matches against the current template and
+Two paths compare against the template: the `CLAUDE.md` migration
+(`migrate_claude_to_agents`), and the `sync` refresh of an existing
+`AGENTS.md` (`write_agents_md`). Both match against the current template and
 every file here.
+
+A missing snapshot strands the refresh path too. If a historical render of
+`AGENTS.md` matches nothing, `sync` treats the file as hand-edited, keeps the
+stale text, and reports `(exists)` instead of `(refreshed)`. A template reword
+never reaches that wrapper.
 
 ## The rule when you edit `../wrapper_AGENTS.md`
 
@@ -61,3 +70,6 @@ files as to the current template.
 
 - `wrapper_AGENTS.001.md` -- 0.1.0-alpha through 0.1.1-alpha (commit `1fc24de`)
 - `wrapper_AGENTS.002.md` -- 0.1.2-alpha through 0.2.1-alpha (commit `592b5f9`)
+- `wrapper_AGENTS.003.md` -- 0.2.2-alpha through 0.2.3 (commit `78994f6`).
+  Superseded in 0.2.4 by the what-each-tool-reads table and the
+  commit-message pattern.
