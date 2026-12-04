@@ -5,6 +5,29 @@ All notable changes to greenroom are recorded here. The format follows
 to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it
 reaches a stable release.
 
+## [0.2.4] - 2026-12-04
+
+### Added
+- The wrapper `AGENTS.md` now hints for any agent, not just the launch examples:
+  a **what-each-tool-reads table** (AGENTS.md-native agents including Duet,
+  Dot, and Evener; the Claude and Gemini adapters; the VS Code-family workspace;
+  open-the-folder editors), and a **commit-message pattern** — conventional
+  commits (`feat:`, `fix:`, `docs:`, …), imperative mood, and no private paths
+  in a message. A repo's own `AGENTS.md` still overrides.
+- The auto-managed README workspace map carries the same what-each-tool-reads
+  table, so the map answers the question for both humans and agents.
+- The same guidance lands in `references/layout.md`, `references/workspace.md`,
+  `docs/design.md`, and the private-repo template, so a new agent reads one
+  consistent story no matter which file it loads first.
+- Existing wrappers pick all of this up through the usual `sync`
+  refresh-if-authored rule; generation 003 of the wrapper template is
+  snapshotted under `templates/legacy/` so older wrappers still migrate.
+
+### Fixed
+- `tests/smoke.sh` is hermetic against a user's global gitignore: `mkrepo` now
+  sets `core.excludesfile` to `/dev/null`, so a global `NOTES.md` ignore can no
+  longer hide the `notes.md` test fixture on a case-insensitive volume.
+
 ## [0.2.3] - 2026-08-17
 
 ### Documented
@@ -309,6 +332,7 @@ behavior may still change.
 [#2]: https://github.com/jesserobbins/greenroom/issues/2
 [#3]: https://github.com/jesserobbins/greenroom/issues/3
 [#4]: https://github.com/jesserobbins/greenroom/issues/4
+[0.2.4]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.4
 [0.2.3]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.3
 [0.2.2-alpha]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.2-alpha
 [0.2.1-alpha]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.1-alpha
