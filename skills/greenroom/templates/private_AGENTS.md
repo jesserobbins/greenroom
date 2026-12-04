@@ -38,7 +38,7 @@ If you are asked to work in `../{{PUBLIC_DIR_NAME}}/`, read this repo first for 
 The launch home for this project is the **parent wrapper directory** (`../`). It holds this repo and `../{{PUBLIC_DIR_NAME}}/`. Launch your agent there:
 
 ```bash
-cd .. && claude   # or: codex, gemini, ...
+cd .. && claude   # or: codex, gemini, duet, dot, evener, ...
 ```
 
 From the wrapper, this repo and every sibling are reachable as subdirectories. Session history stays in one bucket. This `AGENTS.md` then loads the first time its files are touched.

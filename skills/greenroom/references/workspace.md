@@ -115,3 +115,7 @@ is left alone.
    `code <wrapper>/<project>.code-workspace`. On later launches, pick
    `<project> (Workspace)` from "Recent". Then run the
    **`Claude Code (<canonical>)`** task.
+
+   Zed and other editors have no workspace file: open the wrapper folder itself
+   and use the terminal. The behavior is identical, because the wrapper
+   AGENTS.md carries the orientation.

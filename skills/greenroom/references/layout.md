@@ -59,6 +59,11 @@ the agents that need a pointer:
   `{"context": {"fileName": "AGENTS.md"}}`. Gemini then reads `AGENTS.md`
   instead of its default context file.
 
+New agents (Duet, Dot, Evener, and whatever ships next) read `AGENTS.md`
+natively, like the 25+ tools above. greenroom writes them no config. When a new
+agent appears, no greenroom change is needed: the wrapper AGENTS.md names it in
+its what-each-tool-reads table via the next `sync`.
+
 **Access for all agents comes from the wrapper launch.** When an agent starts at
 the wrapper, every child repo is under cwd and reachable. The per-agent grant
 files are safety nets only, for a stray launch inside a single repo. The neutral
@@ -104,3 +109,5 @@ works there:
   public repo's `docs/` and link there. A redacted copy is also acceptable.
 - The path itself is a small leak. Remove private-dir references when you paste
   into public artifacts.
+- Commit messages follow conventional-commit style (`feat:`, `fix:`, `docs:`),
+  imperative mood, and never reference private paths.

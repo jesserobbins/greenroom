@@ -37,7 +37,7 @@ Two agents need a pointer to `AGENTS.md`, because they read a different default 
 - **Claude Code** reads `CLAUDE.md`. greenroom writes a `CLAUDE.md` that holds exactly `@AGENTS.md`. This is an `@`-import, the bridge the Anthropic Claude Code docs prescribe. The import resolves to the sibling `AGENTS.md` in the same directory, with no external-path approval dialog.
 - **Gemini CLI** is configured through `.gemini/settings.json`, with `{"context": {"fileName": "AGENTS.md"}}`.
 
-Every other agent reads `AGENTS.md` natively, so greenroom writes them no config: documented, not configured.
+Every other agent — including new ones such as Duet, Dot, and Evener — reads `AGENTS.md` natively, so greenroom writes them no config: documented, not configured. The wrapper `AGENTS.md` carries a what-each-tool-reads table so a newly encountered agent can place itself, and a conventional-commit pattern so commits land consistently across the repos.
 
 ## Session-history bucketing and the wrapper launch home
 
