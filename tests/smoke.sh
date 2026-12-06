@@ -2500,4 +2500,45 @@ print("ok")
 PY
 ok "a user's own AGENTS.md.tmp survives an atomic write untouched, with no staging residue"
 
+# --- 101. an UNWRITABLE AGENTS.md is skipped, not replaced: os.replace
+#          succeeds even when the destination file itself is mode 0444 (only
+#          the directory needs write permission), so the old write path
+#          silently clobbered a read-only file. Probe writability by opening
+#          for append (fails without truncating), and carry the original's
+#          permission bits onto the replacement so a 0600 file stays 0600
+#          after a refresh. Root ignores these bits; run only as a normal
+#          user (same gate as block 95). ---
+mkdir -p "$T/perm"
+"$SCRIPT" new permtest --parent "$T/perm" >/dev/null
+wperm="$T/perm/permtest"
+if [ "$(id -u)" != 0 ]; then
+  cp "$wperm/AGENTS.md" "$T/perm/agents.bak"
+  chmod 0444 "$wperm/AGENTS.md"
+  mkrepo "$wperm/permtest-public"   # a public repo forces the refresh write
+  perm_out="$("$SCRIPT" sync --wrapper "$wperm" 2>&1)" \
+    || fail "perm: sync exited non-zero on an unwritable AGENTS.md (out: $perm_out)"
+  echo "$perm_out" | grep -q "skipped (unwritable)" \
+    || fail "perm: sync did not report the unwritable skip (out: $perm_out)"
+  cmp -s "$wperm/AGENTS.md" "$T/perm/agents.bak" \
+    || fail "perm: sync modified an unwritable AGENTS.md"
+  [ "$(stat -f %Lp "$wperm/AGENTS.md" 2>/dev/null || stat -c %a "$wperm/AGENTS.md")" = "444" ] \
+    || fail "perm: sync changed the mode of an unwritable AGENTS.md"
+  chmod 644 "$wperm/AGENTS.md"
+  ok "sync skips an unwritable AGENTS.md, leaving content and mode untouched"
+
+  # Mode carryover: a writable-but-restricted 0600 authored file refreshes
+  # and keeps its 0600 mode instead of inheriting the umask default.
+  chmod 600 "$wperm/AGENTS.md"
+  perm2_out="$("$SCRIPT" sync --wrapper "$wperm" 2>&1)" \
+    || fail "perm: sync exited non-zero refreshing a 0600 AGENTS.md (out: $perm2_out)"
+  echo "$perm2_out" | grep -q "AGENTS.md.*(refreshed)" \
+    || fail "perm: sync did not refresh the 0600 AGENTS.md (out: $perm2_out)"
+  [ "$(stat -f %Lp "$wperm/AGENTS.md" 2>/dev/null || stat -c %a "$wperm/AGENTS.md")" = "600" ] \
+    || fail "perm: refresh did not carry the 0600 mode over to the replacement"
+  chmod 644 "$wperm/AGENTS.md"
+  ok "a refreshed AGENTS.md carries the original file's permission bits"
+else
+  ok "(root) unwritable-skip and mode-carryover not testable; skipped"
+fi
+
 echo "all $pass checks passed"

@@ -594,8 +594,19 @@ def write_agents_md(
         rendered = render_template("wrapper_AGENTS.md", subs)
         if existing == rendered.rstrip():
             return path, "current"
+        # os.replace succeeds even when the destination file itself is
+        # unwritable (a rename needs only directory write permission), so
+        # probe writability first: opening for append fails on an unwritable
+        # file without truncating it. Without this, a 0444 AGENTS.md would be
+        # silently replaced instead of skipped.
         try:
-            _write_text_atomic(path, rendered)
+            with open(path, "a"):
+                pass
+        except PermissionError as exc:
+            warn(f"{path} is not writable ({exc}); leaving it untouched")
+            return path, "skipped (unwritable)"
+        try:
+            _write_text_atomic(path, rendered, carry_mode_from=path)
         except OSError as exc:
             warn(f"{path} could not be written ({exc}); leaving it untouched")
             return path, "skipped (unwritable)"
@@ -736,7 +747,9 @@ def _authored_canonical_in(
     return None
 
 
-def _write_text_atomic(path: Path, text: str) -> None:
+def _write_text_atomic(
+    path: Path, text: str, carry_mode_from: Optional[Path] = None
+) -> None:
     """Write `text` to `path` atomically: unique temp file in the dir, then replace.
 
     A plain write_text truncates the destination before writing, so a crash
@@ -748,6 +761,11 @@ def _write_text_atomic(path: Path, text: str) -> None:
     or backup) is never mistaken for staging space, and concurrent syncs
     cannot share a staging path. Either step failing removes only the temp
     file greenroom created and leaves the original untouched.
+
+    `carry_mode_from`: when given (the refresh path passes the file being
+    replaced), the replacement carries that file's permission bits --
+    os.replace would otherwise install the temp file's mode, downgrading a
+    0600 file to 0644. A fresh create keeps the umask default, as before.
     """
     fd, tmp_name = tempfile.mkstemp(
         prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
@@ -761,6 +779,8 @@ def _write_text_atomic(path: Path, text: str) -> None:
         umask = os.umask(0o022)
         os.umask(umask)
         os.chmod(tmp_name, 0o666 & ~umask)
+        if carry_mode_from is not None:
+            shutil.copymode(carry_mode_from, tmp_name)
         os.replace(tmp_name, path)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
