@@ -723,7 +723,12 @@ def _canonical_names_in(text: str) -> list[str]:
     including a name for a repo that has since been renamed or removed, which
     no directory listing can supply.
     """
-    return re.findall(r"^- `([a-z0-9-]+)/` -- the public code", text, re.MULTILINE)
+    # Widen past [a-z0-9-]: a custom `--private-name Private.Notes` or an
+    # uppercase name is a legal dir name, and the file is the only record of
+    # a canonical that was renamed or removed. Anything except a backtick and
+    # a slash is safe here -- matching stays whole-file against authored
+    # renders only, so the widened capture cannot match hand-edited text.
+    return re.findall(r"^- `([^`/]+)/` -- the public code", text, re.MULTILINE)
 
 
 def _authored_canonical_in(

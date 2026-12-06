@@ -2602,4 +2602,27 @@ grep -q '`demo2-public/`' "$wpr2/AGENTS.md" \
   || fail "prov2: sync moved off a genuine public canonical"
 ok "a genuine public canonical stays put under the provisional rule"
 
+# --- 104. the render-time canonical is extracted even when it is NOT a
+#          lowercase-hyphen name. _canonical_names_in captured
+#          [a-z0-9-]+ only, so a custom `--private-name` with uppercase or
+#          punctuation rendered a canonical line the regex never matched:
+#          after the repo was renamed away, the file still matched no
+#          candidate and stayed stale behind (exists). Match anything except
+#          a backtick and a slash -- whole-file matching against authored
+#          renders keeps that safe. ---
+mkdir -p "$T/widename"
+"$SCRIPT" new demo --parent "$T/widename" --private-name Private_Notes >/dev/null
+wwd="$T/widename/demo"
+grep -q '`Private_Notes/`' "$wwd/AGENTS.md" \
+  || fail "widename setup: AGENTS.md does not name the mixed-case private repo"
+mv "$wwd/Private_Notes" "$wwd/demo-private"
+mkrepo "$wwd/demo-public"
+wide_out="$("$SCRIPT" sync --wrapper "$wwd" 2>&1)" \
+  || fail "widename: sync exited non-zero (out: $wide_out)"
+echo "$wide_out" | grep -q "AGENTS.md.*(refreshed)" \
+  || fail "widename: sync did not refresh the stale mixed-case render (out: $wide_out)"
+grep -q '`demo-public/`' "$wwd/AGENTS.md" \
+  || fail "widename: refreshed AGENTS.md does not name demo-public as canonical"
+ok "a non-lowercase render-time canonical is still recovered by sync"
+
 echo "all $pass checks passed"
