@@ -1485,14 +1485,25 @@ def _sync_canonical(
     already the file's canonical (a public repo appearing later must still be
     adopted); then the file's own canonical, if that repo still exists; then
     the plain directory-listing fallback.
+
+    Evidence comes from AGENTS.md, or -- in a legacy layout where only
+    CLAUDE.md exists (it may hold the authored wrapper render itself) --
+    from CLAUDE.md with the same authored-render matching. Without the
+    second source, a plain sync in a legacy wrapper falls back to
+    choose_canonical, and the migration then rewrites the file with that
+    fallback canonical instead of the one the wrapper was configured with
+    (a custom public name is unrecoverable afterward). A CLAUDE.md pointer
+    ("@AGENTS.md") matches no render and is ignored, as before.
     """
     if explicit:
         return explicit
     agents_path = wrapper / "AGENTS.md"
     file_canonical: Optional[str] = None
-    if agents_path.exists():
+    claude_path = wrapper / "CLAUDE.md"
+    evidence_path = agents_path if agents_path.exists() else claude_path
+    if evidence_path.exists():
         try:
-            existing = agents_path.read_text()
+            existing = evidence_path.read_text()
         except (OSError, UnicodeDecodeError):
             existing = ""
         file_canonical = _authored_canonical_in(existing, project_name, repos)

@@ -2541,4 +2541,26 @@ else
   ok "(root) unwritable-skip and mode-carryover not testable; skipped"
 fi
 
+# --- 102. in a legacy layout (only CLAUDE.md exists), sync reads CLAUDE.md
+#          as a second evidence source for the configured canonical. Plain
+#          sync used to read only AGENTS.md, fell back to choose_canonical
+#          (first repo alphabetically), and the migration then rewrote the
+#          render with that WRONG canonical -- the configured name was
+#          unrecoverable afterward. With the custom `--public-name source`
+#          still a repo here, the migrated AGENTS.md must name `source/`. ---
+mkdir -p "$T/clev"
+"$SCRIPT" new demo --parent "$T/clev" --init-public --public-name source >/dev/null
+wcl="$T/clev/demo"
+grep -q '`source/`' "$wcl/AGENTS.md" \
+  || fail "clev setup: AGENTS.md does not name source as canonical"
+mv "$wcl/AGENTS.md" "$wcl/CLAUDE.md"   # legacy layout: the authored render IS the CLAUDE.md
+clev_out="$("$SCRIPT" sync --wrapper "$wcl" 2>&1)" \
+  || fail "clev: sync exited non-zero in a legacy layout (out: $clev_out)"
+[ -f "$wcl/AGENTS.md" ] || fail "clev: legacy CLAUDE.md was not migrated"
+[ "$(cat "$wcl/CLAUDE.md")" = "@AGENTS.md" ] \
+  || fail "clev: CLAUDE.md not replaced with pointer (got: $(cat "$wcl/CLAUDE.md"))"
+grep -q '`source/`' "$wcl/AGENTS.md" \
+  || fail "clev: migrated AGENTS.md lost the configured canonical (out: $clev_out)"
+ok "a legacy CLAUDE.md render carries the configured canonical through migration"
+
 echo "all $pass checks passed"
