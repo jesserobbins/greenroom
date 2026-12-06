@@ -46,6 +46,12 @@ reaches a stable release.
   `skipped (unwritable)`; an unparseable or unreadable file reports
   `skipped (unreadable)`. An already-current file reports `(current)` and is
   left byte-for-byte untouched.
+- The atomic write now stages in a unique `mkstemp` temp file, so a user's
+  own `AGENTS.md.tmp` is no longer truncated and renamed over the real file,
+  and concurrent syncs no longer share a staging path. A refresh skips an
+  unwritable `AGENTS.md` (`skipped (unwritable)`) instead of silently
+  replacing it, and the replacement carries the original file's permission
+  bits (a 0600 file stays 0600 instead of becoming 0644).
 
 ### Fixed
 - `tests/smoke.sh` is hermetic against a user's global gitignore: `mkrepo` now
