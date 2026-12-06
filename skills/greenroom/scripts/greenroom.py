@@ -1494,6 +1494,15 @@ def _sync_canonical(
     fallback canonical instead of the one the wrapper was configured with
     (a custom public name is unrecoverable afterward). A CLAUDE.md pointer
     ("@AGENTS.md") matches no render and is ignored, as before.
+
+    A `-private` canonical is provisional, never a choice: the render happened
+    before any public repo existed, so the template had nothing else to name.
+    When such a canonical is on record and a non-private repo now exists
+    (a `*-public-fork`, then any other non-private repo -- e.g. a public dir
+    scaffolded under a custom `--public-name code` that appeared later),
+    adopt it. Without this, a plain sync keeps calling the private notes repo
+    "the published repo" forever, and the `*-public`-fallback branch of
+    choose_canonical can never fire either. `--canonical` still overrides.
     """
     if explicit:
         return explicit
@@ -1510,6 +1519,21 @@ def _sync_canonical(
     public = next((r for r in repos if r.endswith("-public")), None)
     if public is not None and public != file_canonical:
         return public
+    if file_canonical and file_canonical.endswith("-private"):
+        provisional = next((r for r in repos if r.endswith("-public-fork")), None)
+        if provisional is None:
+            provisional = next(
+                (
+                    r
+                    for r in repos
+                    if r != file_canonical
+                    and not r.endswith("-private")
+                    and not r.endswith("-private-fork")
+                ),
+                None,
+            )
+        if provisional is not None:
+            return provisional
     if file_canonical and file_canonical in repos:
         return file_canonical
     return choose_canonical(repos)

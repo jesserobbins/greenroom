@@ -2563,4 +2563,43 @@ grep -q '`source/`' "$wcl/AGENTS.md" \
   || fail "clev: migrated AGENTS.md lost the configured canonical (out: $clev_out)"
 ok "a legacy CLAUDE.md render carries the configured canonical through migration"
 
+# --- 103. a PROVISIONAL private canonical is promoted once a real repo
+#          appears. `new demo --public-name code` with no public repo yet
+#          renders AGENTS.md naming `demo-private` as canonical. When `code/`
+#          later appears, plain sync kept `demo-private` labeled "the
+#          published repo" forever: there is no `*-public` repo for the
+#          promotion branch to find (the name has no suffix), and the file's
+#          own canonical still exists so the keep branch returned it. A
+#          `-private` canonical is always provisional -- adopt the non-private
+#          repo (public > public-fork > other). `--canonical` still wins, and
+#          a wrapper whose canonical is a genuine public repo stays put. ---
+mkdir -p "$T/prov"
+"$SCRIPT" new demo --parent "$T/prov" --public-name code >/dev/null
+wpr="$T/prov/demo"
+grep -q '`demo-private/`' "$wpr/AGENTS.md" \
+  || fail "prov setup: AGENTS.md does not render the provisional private canonical"
+mkrepo "$wpr/code"
+prov_out="$("$SCRIPT" sync --wrapper "$wpr" 2>&1)" \
+  || fail "prov: sync exited non-zero (out: $prov_out)"
+echo "$prov_out" | grep -q "AGENTS.md.*(refreshed)" \
+  || fail "prov: sync did not refresh the provisional render (out: $prov_out)"
+grep -q '`code/`' "$wpr/AGENTS.md" \
+  || fail "prov: sync kept demo-private as the published repo (out: $prov_out)"
+ok "sync promotes a provisional private canonical to the public repo that appeared"
+
+# Regression: a genuine public canonical is never bumped off by the
+# provisional rule.
+mkdir -p "$T/prov2"
+"$SCRIPT" new demo2 --parent "$T/prov2" --init-public >/dev/null
+wpr2="$T/prov2/demo2"
+grep -q '`demo2-public/`' "$wpr2/AGENTS.md" \
+  || fail "prov2 setup: AGENTS.md does not name demo2-public as canonical"
+prov2_out="$("$SCRIPT" sync --wrapper "$wpr2" 2>&1)" \
+  || fail "prov2: sync exited non-zero (out: $prov2_out)"
+echo "$prov2_out" | grep -q "AGENTS.md.*(current)" \
+  || fail "prov2: sync disturbed a genuine public canonical (out: $prov2_out)"
+grep -q '`demo2-public/`' "$wpr2/AGENTS.md" \
+  || fail "prov2: sync moved off a genuine public canonical"
+ok "a genuine public canonical stays put under the provisional rule"
+
 echo "all $pass checks passed"
