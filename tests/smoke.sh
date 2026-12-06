@@ -2454,4 +2454,50 @@ print("ok")
 PY
 ok "a failed AGENTS.md replace leaves the original file intact with no temp residue"
 
+# --- 100. the atomic write's staging file is UNIQUELY named (mkstemp), so a
+#          user's own AGENTS.md.tmp -- a draft or backup sitting next to the
+#          real file -- is never mistaken for staging space. The old fixed
+#          `AGENTS.md.tmp` staging name got truncated and renamed over
+#          AGENTS.md, destroying the user's file and the original with it.
+#          Also assert a fresh create leaves no residue beyond the user's own
+#          file. ---
+mkdir -p "$T/tmpcol"
+"$SCRIPT" new tmpcoltest --parent "$T/tmpcol" >/dev/null
+wtc="$T/tmpcol/tmpcoltest"
+printf 'my own draft\n' > "$wtc/AGENTS.md.tmp"
+SCRIPT="$SCRIPT" python3 - "$wtc" <<'PY'
+import importlib.util, os, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("pd", os.environ["SCRIPT"])
+pd = importlib.util.module_from_spec(spec); spec.loader.exec_module(pd)
+wrapper = Path(sys.argv[1])
+path = wrapper / "AGENTS.md"
+sentinel = (wrapper / "AGENTS.md.tmp").read_text()
+# A different canonical forces the refresh write.
+_, state = pd.write_agents_md(
+    wrapper, "tmpcoltest", ["tmpcoltest-private", "tmpcoltest-public"],
+    "tmpcoltest-public")
+assert state == "refreshed", f"expected refreshed, got {state!r}"
+assert "tmpcoltest-public" in path.read_text(), "refresh did not land"
+assert (wrapper / "AGENTS.md.tmp").read_text() == sentinel, \
+    "the user's own AGENTS.md.tmp was clobbered by the atomic write"
+residue = [p.name for p in wrapper.iterdir() if p.name.endswith(".tmp")]
+assert residue == ["AGENTS.md.tmp"], f"unexpected temp residue: {residue}"
+
+# Create leg: same sentinel, no existing AGENTS.md -- a fresh create must
+# leave the sentinel alone and no staging residue behind.
+path.unlink()
+_, state = pd.write_agents_md(
+    wrapper, "tmpcoltest", ["tmpcoltest-private", "tmpcoltest-public"],
+    "tmpcoltest-public")
+assert state == "created", f"expected created, got {state!r}"
+assert "tmpcoltest-public" in path.read_text(), "create did not land"
+assert (wrapper / "AGENTS.md.tmp").read_text() == sentinel, \
+    "the user's own AGENTS.md.tmp was clobbered by the create"
+residue = [p.name for p in wrapper.iterdir() if p.name.endswith(".tmp")]
+assert residue == ["AGENTS.md.tmp"], f"unexpected temp residue: {residue}"
+print("ok")
+PY
+ok "a user's own AGENTS.md.tmp survives an atomic write untouched, with no staging residue"
+
 echo "all $pass checks passed"

@@ -26,6 +26,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -736,21 +737,33 @@ def _authored_canonical_in(
 
 
 def _write_text_atomic(path: Path, text: str) -> None:
-    """Write `text` to `path` atomically: temp file in the same dir, then replace.
+    """Write `text` to `path` atomically: unique temp file in the dir, then replace.
 
     A plain write_text truncates the destination before writing, so a crash
     mid-write leaves empty or partial content -- which the next sync then
     classifies as hand-edited, permanently stranding the file. The temp file
-    lives in the destination's directory so os.replace's rename stays within
-    one filesystem; either step failing removes the temp file and leaves the
-    original untouched.
+    is created with mkstemp -- unique name, exclusive creation -- in the
+    destination's directory so os.replace's rename stays within one
+    filesystem. A unique name means a user's own `<name>.tmp` file (a draft
+    or backup) is never mistaken for staging space, and concurrent syncs
+    cannot share a staging path. Either step failing removes only the temp
+    file greenroom created and leaves the original untouched.
     """
-    tmp = path.with_name(path.name + ".tmp")
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
     try:
-        tmp.write_text(text)
-        os.replace(tmp, path)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        # mkstemp creates mode 0600; a fresh file's mode was previously the
+        # umask default, so restore that here (the refresh path overlays the
+        # original's own mode on top of this).
+        umask = os.umask(0o022)
+        os.umask(umask)
+        os.chmod(tmp_name, 0o666 & ~umask)
+        os.replace(tmp_name, path)
     except BaseException:
-        tmp.unlink(missing_ok=True)
+        Path(tmp_name).unlink(missing_ok=True)
         raise
 
 
