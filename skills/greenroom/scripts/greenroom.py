@@ -667,22 +667,73 @@ def write_gemini_settings(wrapper: Path) -> tuple[Path, str]:
     return settings_path, status
 
 
-def write_greenroom_marker(wrapper: Path) -> Path:
+def write_greenroom_marker(
+    wrapper: Path, canonical_explicit: Optional[str] = None
+) -> Path:
     """Write the editor-neutral wrapper identity marker, write-if-absent.
 
     Existence is the signal; content is a schema version only. Never store repo
-    lists or the canonical name — they go stale and are derivable. Lives at the
-    non-git wrapper root, so (unlike .gemini/settings.json) it needs no
+    lists or the plain canonical name — they go stale and are derivable. Lives
+    at the non-git wrapper root, so (unlike .gemini/settings.json) it needs no
     .git/info/exclude handling. An existing marker is left untouched so a future
     schema bump is a deliberate migration, not an accidental overwrite.
+
+    The one exception to "derivable only": `canonical_explicit`. When sync is
+    run with an explicit --canonical, that choice is user intent, not
+    derivable state -- the AGENTS.md render it produces can be byte-identical
+    to the scaffold default (which IS provisional), so the render alone
+    cannot distinguish an explicit private canonical from the scaffold
+    fallback. The marker records it, and _sync_canonical keeps honoring the
+    recorded name on later plain syncs. `new`/`retrofit` never pass it, so
+    their markers stay minimal.
+    """
+    path = wrapper / GREENROOM_MARKER
+    if canonical_explicit is None:
+        if not path.exists():
+            # Explicit utf-8 to match _has_greenroom_marker's reader (writer/reader
+            # symmetry, regardless of the host's locale default encoding).
+            path.write_text(json.dumps({"schema": 1}) + "\n", encoding="utf-8")
+        return path
+    data: dict = {}
+    if path.exists():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            warn(f"{path} is not readable JSON; leaving it untouched")
+            return path
+        if not isinstance(loaded, dict):
+            warn(f"{path} is not a JSON object; leaving it untouched")
+            return path
+        data = loaded
+    data["canonical_explicit"] = canonical_explicit
+    data.setdefault("schema", 1)
+    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    return path
+
+
+def _recorded_explicit_canonical(wrapper: Path, repos: list[str]) -> Optional[str]:
+    """The explicitly-chosen canonical recorded in the .greenroom marker, if any.
+
+    Marker format (stable): a `canonical_explicit` key added by
+    write_greenroom_marker when sync runs with an explicit --canonical; the
+    key is absent from markers written by new/retrofit and by plain syncs.
+    Only a name that is still a repo under the wrapper resolves; anything
+    else (missing key, stale name, malformed marker) returns None and the
+    normal evidence ladder runs.
     """
     path = wrapper / GREENROOM_MARKER
     if not path.exists():
-        # Explicit utf-8 to match _has_greenroom_marker's reader (writer/reader
-        # symmetry, regardless of the host's locale default encoding).
-        path.write_text(json.dumps({"schema": 1}) + "\n", encoding="utf-8")
-    return path
-
+        return None
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(loaded, dict):
+        return None
+    recorded = loaded.get("canonical_explicit")
+    if isinstance(recorded, str) and recorded in repos:
+        return recorded
+    return None
 
 def _authored_wrapper_renders(
     project_name: str, canonical_values: "list[str] | tuple[str, ...]"
@@ -1571,6 +1622,22 @@ def _sync_canonical(
     (a custom public name is unrecoverable afterward). A CLAUDE.md pointer
     ("@AGENTS.md") matches no render and is ignored, as before.
 
+    An explicit --canonical is also recorded in the wrapper's .greenroom
+    marker (`canonical_explicit`, written by write_greenroom_marker): the
+    render it produces can be byte-identical to the scaffold default --
+    `sync --canonical demo-private` in a private-only wrapper writes
+    exactly what plain sync would have written -- so on the NEXT plain
+    sync the render alone cannot distinguish an explicit private choice
+    from the provisional scaffold default, and the configured-role
+    promotion would steal the canonical the moment the configured public
+    repo appears. The marker is user intent, not derivable state, so it
+    is the one exception to the marker's write-only-schema rule. The
+    recorded name is honored only while it is still a repo under the
+    wrapper; otherwise the ladder below runs as before. A later explicit
+    --canonical re-records over it. Markers written by new/retrofit and
+    by plain syncs carry no key, so the scaffold-default behavior --
+    promote once the configured public appears -- is untouched.
+
     A `-private` name proves nothing: provisionality is a role, not a
     suffix. The file's canonical is provisional exactly when it names the
     CONFIGURED private repo -- the scaffold render happened before any
@@ -1590,6 +1657,9 @@ def _sync_canonical(
     """
     if explicit:
         return explicit
+    recorded = _recorded_explicit_canonical(wrapper, repos)
+    if recorded is not None:
+        return recorded
     agents_path = wrapper / "AGENTS.md"
     file_canonical: Optional[str] = None
     claude_path = wrapper / "CLAUDE.md"
@@ -1658,7 +1728,7 @@ def cmd_sync(args: argparse.Namespace) -> None:
     agents_path, agents_state = write_agents_md(wrapper, project_name, repos, canonical)
     claude_path, claude_state = write_claude_pointer(wrapper)  # Claude adapter: wrapper pointer
     gemini_path, gemini_state = write_gemini_settings(wrapper)  # Gemini adapter
-    write_greenroom_marker(wrapper)  # editor-neutral wrapper identity
+    write_greenroom_marker(wrapper, canonical_explicit=args.canonical)  # identity + explicit choice record
 
     info("")
     info(f"synced {project_name}:")

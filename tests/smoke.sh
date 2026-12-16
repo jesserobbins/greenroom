@@ -2831,4 +2831,54 @@ assert gr._configured_roles(wrapper, ["demo-private"], "demo") == (
 PY
 ok "private role matching covers both shipped scaffold generations"
 
+# --- 111. an explicit --canonical that names the scaffold-default private
+#          repo survives a later plain sync even after the configured
+#          public repo appears. The render it produces is byte-identical
+#          to the scaffold default, so the render alone cannot carry the
+#          choice; sync records it as `canonical_explicit` in the
+#          .greenroom marker and _sync_canonical honors it. The same
+#          setup WITHOUT the explicit pass still promotes (the
+#          scaffold-default behavior must not regress). ---
+mkdir -p "$T/explkeep"
+"$SCRIPT" new demo --parent "$T/explkeep" >/dev/null
+wek="$T/explkeep/demo"
+grep -q '^- `demo-private/` -- the public code' "$wek/AGENTS.md" \
+  || fail "explkeep setup: AGENTS.md does not name the scaffold-default private canonical"
+ek_out="$("$SCRIPT" sync --wrapper "$wek" --canonical demo-private 2>&1)" \
+  || fail "explkeep setup: explicit sync exited non-zero (out: $ek_out)"
+SCRIPT="$SCRIPT" python3 - "$wek" <<'PY' || fail "explkeep: explicit choice not recorded in the marker"
+import importlib.util, json, os, sys
+
+spec = importlib.util.spec_from_file_location("gr", os.environ["SCRIPT"])
+gr = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gr)
+marker = json.load(open(sys.argv[1] + "/.greenroom"))
+assert marker.get("canonical_explicit") == "demo-private", marker
+PY
+mkrepo "$wek/demo-public"
+ek_out="$("$SCRIPT" sync --wrapper "$wek" 2>&1)" \
+  || fail "explkeep: plain sync exited non-zero (out: $ek_out)"
+grep -q '^- `demo-private/` -- the public code' "$wek/AGENTS.md" \
+  || fail "explkeep: plain sync promoted over the explicit private canonical (out: $ek_out)"
+ok "an explicit private canonical survives the configured public repo appearing"
+
+# the same setup with NO explicit pass still promotes the appearing public
+# repo -- the scaffold-default rule must survive the marker change.
+mkdir -p "$T/defkeep"
+"$SCRIPT" new demo2 --parent "$T/defkeep" >/dev/null
+wdk="$T/defkeep/demo2"
+mkrepo "$wdk/demo2-public"
+dk_out="$("$SCRIPT" sync --wrapper "$wdk" 2>&1)" \
+  || fail "defkeep: plain sync exited non-zero (out: $dk_out)"
+echo "$dk_out" | grep -q "AGENTS.md.*(refreshed)" \
+  || fail "defkeep: sync did not refresh the scaffold-default render (out: $dk_out)"
+grep -q '^- `demo2-public/` -- the public code' "$wdk/AGENTS.md" \
+  || fail "defkeep: the scaffold-default private canonical was not promoted (out: $dk_out)"
+SCRIPT="$SCRIPT" python3 - "$wdk" <<'PY' || fail "defkeep: plain sync recorded an explicit choice"
+import json, sys
+marker = json.load(open(sys.argv[1] + "/.greenroom"))
+assert "canonical_explicit" not in marker, marker
+PY
+ok "the scaffold-default private canonical still promotes when the public appears"
+
 echo "all $pass checks passed"
