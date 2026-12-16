@@ -2739,4 +2739,44 @@ grep -q '^- `demo-private/` -- the public code' "$wec/AGENTS.md" \
   || fail "explcanon: the explicit canonical did not survive a plain sync (out: $ec_out)"
 ok "an explicit --canonical survives later plain syncs"
 
+# --- 109. a failed FRESH create (no existing AGENTS.md) leaves no staging
+#          residue in the wrapper, even when the process cwd is outside it.
+#          The cleanup used to unlink a bare basename, which resolved
+#          against the cwd: a sync run from another directory left a stray
+#          .AGENTS.md.<hex>.tmp behind on a failed os.replace. Inject the
+#          failure directly and assert from a cwd OUTSIDE the wrapper. ---
+nfx="$T/nofault"
+mkdir -p "$nfx/wrapper" "$nfx/cwd"
+( cd "$nfx/cwd" && SCRIPT="$SCRIPT" python3 - "$nfx/wrapper" <<'PY' ) \
+  || fail "nofault: fault-injected fresh create did not clean its staging file"
+import importlib.util, os, sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("gr", os.environ["SCRIPT"])
+gr = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gr)
+
+wrapper = Path(sys.argv[1])
+real_replace = os.replace
+
+
+def boom(src, dst):
+    raise OSError("injected os.replace failure")
+
+
+os.replace = boom
+try:
+    gr._write_text_atomic(wrapper / "AGENTS.md", "# AGENTS.md\n")
+except OSError:
+    pass
+else:
+    os.replace = real_replace
+    sys.exit("injected os.replace failure did not raise")
+os.replace = real_replace
+residue = [n for n in os.listdir(wrapper) if n.endswith(".tmp")]
+assert not residue, f"staging residue left in the wrapper: {residue}"
+PY
+[ -z "$(ls -A "$nfx/wrapper")" ] || fail "nofault: wrapper is not empty after the failed create"
+ok "a failed fresh create leaves no .tmp residue when cwd is outside the wrapper"
+
 echo "all $pass checks passed"

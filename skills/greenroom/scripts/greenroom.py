@@ -776,6 +776,7 @@ def _write_text_atomic(
     directory default-ACL policy in one step, exactly as a plain
     write_text would.
     """
+    tmp_path: Path
     if carry_mode_from is not None:
         # Refresh: stage privately (mkstemp's 0600), then copy the
         # destination's own mode before the replace. mkstemp also never
@@ -784,6 +785,7 @@ def _write_text_atomic(
         fd, tmp_name = tempfile.mkstemp(
             prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
         )
+        tmp_path = Path(tmp_name)
     else:
         # Fresh create: let the kernel apply umask/ACL policy at open time
         # (mode 0666 & ~umask), instead of creating 0600 and chmod-ing it
@@ -792,24 +794,24 @@ def _write_text_atomic(
         # guarantee for the unique name.
         while True:
             tmp_name = f".{path.name}.{secrets.token_hex(8)}.tmp"
+            # Anchor the staged path to the destination's directory now:
+            # the failure handler below must clean up THIS file, not a
+            # same-named path resolved against the process cwd (which a
+            # CLI run from outside the wrapper makes a different file).
+            tmp_path = path.parent / tmp_name
             try:
-                fd = os.open(
-                    path.parent / tmp_name,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                    0o666,
-                )
+                fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
                 break
             except FileExistsError:
                 continue
     try:
         with os.fdopen(fd, "w") as f:
             f.write(text)
-        tmp_path = path.parent / tmp_name
         if carry_mode_from is not None:
             shutil.copymode(carry_mode_from, tmp_path)
         os.replace(tmp_path, path)
     except BaseException:
-        Path(tmp_name).unlink(missing_ok=True)
+        tmp_path.unlink(missing_ok=True)
         raise
 
 
