@@ -1742,7 +1742,9 @@ def cmd_sync(args: argparse.Namespace) -> None:
     agents_path, agents_state = write_agents_md(wrapper, project_name, repos, canonical)
     claude_path, claude_state = write_claude_pointer(wrapper)  # Claude adapter: wrapper pointer
     gemini_path, gemini_state = write_gemini_settings(wrapper)  # Gemini adapter
-    write_greenroom_marker(wrapper, canonical_explicit=args.canonical)  # identity + explicit choice record
+    write_greenroom_marker(
+        wrapper, canonical_explicit=args.canonical or None
+    )  # identity + explicit choice record
 
     info("")
     info(f"synced {project_name}:")

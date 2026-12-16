@@ -2908,4 +2908,20 @@ grep -q '^- `demo-private/` -- the public code' "$wer/AGENTS.md" \
   || fail "explretro: the canonical flip-flopped after retrofit (out: $er_out)"
 ok "retrofit honors a recorded explicit canonical"
 
+# --- 113. an empty --canonical (e.g. an unset shell variable) does not
+#          erase a recorded explicit choice. ---
+mkdir -p "$T/emptycanon"
+"$SCRIPT" new demo --parent "$T/emptycanon" >/dev/null
+wec="$T/emptycanon/demo"
+ec_out="$("$SCRIPT" sync --wrapper "$wec" --canonical demo-private 2>&1)" \
+  || fail "emptycanon setup: explicit sync exited non-zero (out: $ec_out)"
+ec_out="$("$SCRIPT" sync --wrapper "$wec" --canonical "" 2>&1)" \
+  || fail "emptycanon: empty-canonical sync exited non-zero (out: $ec_out)"
+SCRIPT="$SCRIPT" python3 - "$wec" <<'PY' || fail "emptycanon: the empty --canonical erased the recorded choice"
+import json, sys
+marker = json.load(open(sys.argv[1] + "/.greenroom"))
+assert marker.get("canonical_explicit") == "demo-private", marker
+PY
+ok "an empty --canonical leaves the recorded choice alone"
+
 echo "all $pass checks passed"
