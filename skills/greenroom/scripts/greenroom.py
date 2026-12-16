@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -760,33 +761,53 @@ def _write_text_atomic(
     A plain write_text truncates the destination before writing, so a crash
     mid-write leaves empty or partial content -- which the next sync then
     classifies as hand-edited, permanently stranding the file. The temp file
-    is created with mkstemp -- unique name, exclusive creation -- in the
-    destination's directory so os.replace's rename stays within one
-    filesystem. A unique name means a user's own `<name>.tmp` file (a draft
-    or backup) is never mistaken for staging space, and concurrent syncs
-    cannot share a staging path. Either step failing removes only the temp
-    file greenroom created and leaves the original untouched.
+    created with a unique, exclusively-created name in the destination's
+    directory so os.replace's rename stays within one filesystem. A unique
+    name means a user's own `<name>.tmp` file (a draft or backup) is never
+    mistaken for staging space, and concurrent syncs cannot share a staging
+    path. Either step failing removes only the temp file greenroom created
+    and leaves the original untouched.
 
     `carry_mode_from`: when given (the refresh path passes the file being
-    replaced), the replacement carries that file's permission bits --
-    os.replace would otherwise install the temp file's mode, downgrading a
-    0600 file to 0644. A fresh create keeps the umask default, as before.
+    replaced), the staging file stays private (mkstemp's 0600) and the
+    original's mode is applied to it before the replace -- a 0600 file
+    stays 0600. A fresh create opens the staging file with mode 0666 at
+    creation time, so the kernel applies the process umask AND any
+    directory default-ACL policy in one step, exactly as a plain
+    write_text would.
     """
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
-    )
+    if carry_mode_from is not None:
+        # Refresh: stage privately (mkstemp's 0600), then copy the
+        # destination's own mode before the replace. mkstemp also never
+        # chmods, so the staged file is never briefly more permissive than
+        # either the original or the final mode.
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+        )
+    else:
+        # Fresh create: let the kernel apply umask/ACL policy at open time
+        # (mode 0666 & ~umask), instead of creating 0600 and chmod-ing it
+        # back up -- which would override a directory's default-ACL policy
+        # on Linux. Retry loop only to keep mkstemp's exclusive-creation
+        # guarantee for the unique name.
+        while True:
+            tmp_name = f".{path.name}.{secrets.token_hex(8)}.tmp"
+            try:
+                fd = os.open(
+                    path.parent / tmp_name,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                    0o666,
+                )
+                break
+            except FileExistsError:
+                continue
     try:
         with os.fdopen(fd, "w") as f:
             f.write(text)
-        # mkstemp creates mode 0600; a fresh file's mode was previously the
-        # umask default, so restore that here (the refresh path overlays the
-        # original's own mode on top of this).
-        umask = os.umask(0o022)
-        os.umask(umask)
-        os.chmod(tmp_name, 0o666 & ~umask)
+        tmp_path = path.parent / tmp_name
         if carry_mode_from is not None:
-            shutil.copymode(carry_mode_from, tmp_name)
-        os.replace(tmp_name, path)
+            shutil.copymode(carry_mode_from, tmp_path)
+        os.replace(tmp_path, path)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
         raise
