@@ -2888,4 +2888,24 @@ assert "canonical_explicit" not in marker, marker
 PY
 ok "the scaffold-default private canonical still promotes when the public appears"
 
+# --- 112. retrofit honors a recorded explicit canonical instead of
+#          flipping the rendered pointers back to the public repo. ---
+mkdir -p "$T/explretro"
+"$SCRIPT" new demo --parent "$T/explretro" >/dev/null
+wer="$T/explretro/demo"
+er_out="$("$SCRIPT" sync --wrapper "$wer" --canonical demo-private 2>&1)" \
+  || fail "explretro setup: explicit sync exited non-zero (out: $er_out)"
+grep -q '^- `demo-private/` -- the public code' "$wer/AGENTS.md" \
+  || fail "explretro setup: explicit canonical not rendered"
+mkrepo "$wer/demo-public"
+er_out="$("$SCRIPT" retrofit "$wer/demo-public" 2>&1)" \
+  || fail "explretro: retrofit exited non-zero (out: $er_out)"
+grep -q '^- `demo-private/` -- the public code' "$wer/AGENTS.md" \
+  || fail "explretro: retrofit flipped the canonical back to the public repo (out: $er_out)"
+er_out="$("$SCRIPT" sync --wrapper "$wer" 2>&1)" \
+  || fail "explretro: plain sync exited non-zero (out: $er_out)"
+grep -q '^- `demo-private/` -- the public code' "$wer/AGENTS.md" \
+  || fail "explretro: the canonical flip-flopped after retrofit (out: $er_out)"
+ok "retrofit honors a recorded explicit canonical"
+
 echo "all $pass checks passed"

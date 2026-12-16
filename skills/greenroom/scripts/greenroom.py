@@ -1413,7 +1413,12 @@ def cmd_retrofit(args: argparse.Namespace) -> None:
         fork_path = None
 
     repos = discover_repos(wrapper)
-    canonical = choose_canonical(repos, known_public=public_dir_name)
+    # Honor a recorded explicit canonical (from a prior sync --canonical)
+    # before falling back to the automatic choice, so retrofit and the next
+    # sync don't fight over the rendered pointers.
+    canonical = _recorded_explicit_canonical(wrapper, repos) or choose_canonical(
+        repos, known_public=public_dir_name
+    )
     if should_write_workspace(wrapper, getattr(args, "workspace", None)):
         workspace_path = write_code_workspace(wrapper, project_name, repos, canonical)
     else:
