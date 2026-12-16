@@ -2185,7 +2185,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_sync.add_argument("--wrapper", help="Wrapper dir (default: detect from cwd)")
     p_sync.add_argument("--name", help="Project name (default: wrapper basename)")
-    p_sync.add_argument("--canonical", help="Canonical repo dir name (default: prefer a *-public repo)")
+    p_sync.add_argument(
+        "--canonical",
+        help=(
+            "Canonical repo dir name (default: prefer a *-public repo). The choice "
+            "is remembered in the .greenroom marker and reused by later syncs until "
+            "you pass --canonical with a different repo name (there is no dedicated "
+            "reset flag)"
+        ),
+    )
     _add_workspace_flags(p_sync)
     p_sync.set_defaults(func=cmd_sync)
 

@@ -95,8 +95,11 @@ After `new` or `retrofit`, summarize these items:
 
 After `sync`, summarize the discovered repos, the canonical repo, and the files
 written. If the script chose the wrong repo as canonical, re-run it with
-`--canonical <repo-dir>`. If it added new folder roots to a workspace, tell the
-user to reopen that workspace.
+`--canonical <repo-dir>`. That explicit choice is remembered in the `.greenroom`
+marker and reused by later plain syncs (and `retrofit`), so it does not need to
+be repeated. To change it, pass `--canonical` with the other repo name; there
+is no dedicated reset flag. If it added new folder roots to a workspace, tell
+the user to reopen that workspace.
 
 Always remind the user that the canonical launch is
 `cd <wrapper> && <your-agent>`.
