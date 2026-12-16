@@ -2625,4 +2625,76 @@ grep -q '`demo-public/`' "$wwd/AGENTS.md" \
   || fail "widename: refreshed AGENTS.md does not name demo-public as canonical"
 ok "a non-lowercase render-time canonical is still recovered by sync"
 
+# --- 105. a docs/fork sibling never steals the canonical from a
+#          private-only wrapper. Promotion used to fire on ANY non-private
+#          sibling once the file's canonical ended in `-private`, so a
+#          `demo-docs` fork dropped beside a private-only wrapper was
+#          adopted as "the published repo". Provisionality is a role read
+#          from the private scaffold's recorded configured public name: no
+#          configured public repo, no promotion. ---
+mkdir -p "$T/nosteal"
+"$SCRIPT" new demo --parent "$T/nosteal" --private-name notes >/dev/null
+wns="$T/nosteal/demo"
+grep -q '^- `notes/` -- the public code' "$wns/AGENTS.md" \
+  || fail "nosteal setup: AGENTS.md does not name the custom private repo as canonical"
+mkrepo "$wns/demo-docs"
+ns_out="$("$SCRIPT" sync --wrapper "$wns" 2>&1)" \
+  || fail "nosteal: sync exited non-zero (out: $ns_out)"
+grep -q '^- `notes/` -- the public code' "$wns/AGENTS.md" \
+  || fail "nosteal: a demo-docs sibling stole the canonical (out: $ns_out)"
+ok "a docs sibling never steals the canonical from a private-only wrapper"
+
+# --- 106. the CONFIGURED public repo appearing later still promotes, even
+#          under a custom --private-name. The old detector keyed on the
+#          `-private` suffix, so `--private-name notes` was never
+#          provisional and a later demo-public was never adopted. ---
+mkdir -p "$T/laterpub"
+"$SCRIPT" new demo --parent "$T/laterpub" --private-name notes >/dev/null
+wlp="$T/laterpub/demo"
+mkrepo "$wlp/demo-public"
+lp_out="$("$SCRIPT" sync --wrapper "$wlp" 2>&1)" \
+  || fail "laterpub: sync exited non-zero (out: $lp_out)"
+echo "$lp_out" | grep -q "AGENTS.md.*(refreshed)" \
+  || fail "laterpub: sync did not refresh when the configured public appeared (out: $lp_out)"
+grep -q '^- `demo-public/` -- the public code' "$wlp/AGENTS.md" \
+  || fail "laterpub: the configured public repo was never promoted (out: $lp_out)"
+ok "the configured public repo promotes even under a custom --private-name"
+
+# --- 107. a public repo literally named `release-private` is never
+#          misclassified as provisional and demoted. The suffix test read
+#          any `-private` canonical as provisional and handed the canonical
+#          to the first non-private sibling. Role evidence -- this repo's
+#          own AGENTS.md is a wrapper render, not a private scaffold --
+#          keeps it in place. ---
+mkdir -p "$T/relpriv"
+mkrepo "$T/relpriv/release-private"
+mkrepo "$T/relpriv/release-docs"
+wrp="$T/relpriv"
+rp_out="$("$SCRIPT" sync --wrapper "$wrp" --canonical release-private 2>&1)" \
+  || fail "relpriv setup: explicit sync exited non-zero (out: $rp_out)"
+grep -q '^- `release-private/` -- the public code' "$wrp/AGENTS.md" \
+  || fail "relpriv setup: explicit canonical not recorded"
+rp_out="$("$SCRIPT" sync --wrapper "$wrp" 2>&1)" \
+  || fail "relpriv: plain sync exited non-zero (out: $rp_out)"
+grep -q '^- `release-private/` -- the public code' "$wrp/AGENTS.md" \
+  || fail "relpriv: a public repo named release-private was demoted (out: $rp_out)"
+ok "a public repo named release-private is never demoted"
+
+# --- 108. an explicit --canonical keeps winning on later plain syncs.
+#          The catch-all used to steal the canonical away from the
+#          recorded render as soon as any non-private sibling appeared. ---
+mkdir -p "$T/explcanon"
+"$SCRIPT" new demo --parent "$T/explcanon" >/dev/null
+wec="$T/explcanon/demo"
+ec_out="$("$SCRIPT" sync --wrapper "$wec" --canonical demo-private 2>&1)" \
+  || fail "explcanon setup: explicit sync exited non-zero (out: $ec_out)"
+grep -q '^- `demo-private/` -- the public code' "$wec/AGENTS.md" \
+  || fail "explcanon setup: explicit canonical not recorded"
+mkrepo "$wec/demo-docs"
+ec_out="$("$SCRIPT" sync --wrapper "$wec" 2>&1)" \
+  || fail "explcanon: plain sync exited non-zero (out: $ec_out)"
+grep -q '^- `demo-private/` -- the public code' "$wec/AGENTS.md" \
+  || fail "explcanon: the explicit canonical did not survive a plain sync (out: $ec_out)"
+ok "an explicit --canonical survives later plain syncs"
+
 echo "all $pass checks passed"

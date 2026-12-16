@@ -1475,6 +1475,45 @@ def cmd_new(args: argparse.Namespace) -> None:
     print_repo_creation_offer(wrapper, repos)
 
 
+PRIVATE_ROLE_RE = re.compile(
+    r"Private notes for the `([^`]+)` project\. "
+    r"The public code repo is the sibling directory `\.\./([^`/]+)/`\."
+)
+PRIVATE_SELF_RE = re.compile(
+    r"A launch inside `([^`/]+)/` puts session history in a separate bucket"
+)
+
+
+def _configured_roles(
+    wrapper: Path, repos: list[str], project_name: str
+) -> tuple[Optional[str], Optional[str]]:
+    """Recover the wrapper's configured private and public repo names.
+
+    The private scaffold renders the configured public dir name into the
+    private repo's own AGENTS.md (write_private_scaffold writes it once;
+    sync never rewrites a member repo's AGENTS.md), so the wrapper's
+    configured roles stay recoverable on every later sync -- including a
+    custom `--private-name notes` that no `-private` suffix would ever
+    reveal. A repo counts as the configured private only when its
+    AGENTS.md matches the scaffold render and names its own directory as
+    the private side; hand-edited files and other projects' scaffolds
+    carry no role evidence.
+    """
+    for repo in repos:
+        try:
+            text = (wrapper / repo / "AGENTS.md").read_text()
+        except (OSError, UnicodeDecodeError):
+            continue
+        role = PRIVATE_ROLE_RE.search(text)
+        if role is None or role.group(1) != project_name:
+            continue
+        self_named = PRIVATE_SELF_RE.search(text)
+        if self_named is None or self_named.group(1) != repo:
+            continue
+        return repo, role.group(2)
+    return None, None
+
+
 def _sync_canonical(
     wrapper: Path, project_name: str, repos: list[str], explicit: Optional[str]
 ) -> Optional[str]:
@@ -1486,10 +1525,9 @@ def _sync_canonical(
     choice -- `choose_canonical(repos)` re-derives canonical from the bare
     directory listing and downgrades a custom public name (e.g.
     `--public-name source`) to the first repo alphabetically. Order: an
-    explicit --canonical wins; then a `*-public` repo promotes when it is not
-    already the file's canonical (a public repo appearing later must still be
-    adopted); then the file's own canonical, if that repo still exists; then
-    the plain directory-listing fallback.
+    explicit --canonical wins; then the configured-role promotion below;
+    then the file's own canonical, if that repo still exists; then the
+    plain directory-listing fallback.
 
     Evidence comes from AGENTS.md, or -- in a legacy layout where only
     CLAUDE.md exists (it may hold the authored wrapper render itself) --
@@ -1500,14 +1538,22 @@ def _sync_canonical(
     (a custom public name is unrecoverable afterward). A CLAUDE.md pointer
     ("@AGENTS.md") matches no render and is ignored, as before.
 
-    A `-private` canonical is provisional, never a choice: the render happened
-    before any public repo existed, so the template had nothing else to name.
-    When such a canonical is on record and a non-private repo now exists
-    (a `*-public-fork`, then any other non-private repo -- e.g. a public dir
-    scaffolded under a custom `--public-name code` that appeared later),
-    adopt it. Without this, a plain sync keeps calling the private notes repo
-    "the published repo" forever, and the `*-public`-fallback branch of
-    choose_canonical can never fire either. `--canonical` still overrides.
+    A `-private` name proves nothing: provisionality is a role, not a
+    suffix. The file's canonical is provisional exactly when it names the
+    CONFIGURED private repo -- the scaffold render happened before any
+    public repo existed, so the template had nothing else to name. The
+    private scaffold's own AGENTS.md records both configured names
+    (_configured_roles), and the one newer signal that outranks the
+    recorded canonical is the configured public repo now existing: adopt
+    it. Without this, a plain sync keeps calling the private notes repo
+    "the published repo" forever. Everything else keeps the recorded
+    canonical: a `demo-docs` fork dropped next to a private-only wrapper
+    never steals it, a custom `--private-name notes` is still recognized
+    as the private side, and a public repo that happens to be named
+    `release-private` is never demoted. The same keep is what makes an
+    explicit --canonical keep winning on later plain syncs -- the render
+    it produced records the choice -- and `--canonical` still overrides
+    on the sync where it is passed.
     """
     if explicit:
         return explicit
@@ -1521,24 +1567,16 @@ def _sync_canonical(
         except (OSError, UnicodeDecodeError):
             existing = ""
         file_canonical = _authored_canonical_in(existing, project_name, repos)
-    public = next((r for r in repos if r.endswith("-public")), None)
-    if public is not None and public != file_canonical:
-        return public
-    if file_canonical and file_canonical.endswith("-private"):
-        provisional = next((r for r in repos if r.endswith("-public-fork")), None)
-        if provisional is None:
-            provisional = next(
-                (
-                    r
-                    for r in repos
-                    if r != file_canonical
-                    and not r.endswith("-private")
-                    and not r.endswith("-private-fork")
-                ),
-                None,
-            )
-        if provisional is not None:
-            return provisional
+    configured_private, configured_public = _configured_roles(
+        wrapper, repos, project_name
+    )
+    if (
+        file_canonical is not None
+        and file_canonical == configured_private
+        and configured_public is not None
+        and configured_public in repos
+    ):
+        return configured_public
     if file_canonical and file_canonical in repos:
         return file_canonical
     return choose_canonical(repos)
