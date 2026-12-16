@@ -707,7 +707,16 @@ def write_greenroom_marker(
         data = loaded
     data["canonical_explicit"] = canonical_explicit
     data.setdefault("schema", 1)
-    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    existed = path.exists()
+    payload = json.dumps(data) + "\n"
+    try:
+        if existed:
+            _write_text_atomic(path, payload, carry_mode_from=path)
+        else:
+            _write_text_atomic(path, payload)
+    except OSError as exc:
+        warn(f"could not update {path}: {exc}; leaving it untouched")
+        return path
     return path
 
 
