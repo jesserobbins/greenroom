@@ -17,6 +17,17 @@ pass=0
 fail() { echo "FAIL: $1"; exit 1; }
 ok() { echo "ok: $1"; pass=$((pass + 1)); }
 
+file_mode() {
+  # Portable permission bits: BSD stat (macOS) vs GNU stat (Linux).
+  # No `|| stat -c` fallback -- GNU stat misparses `-f %Lp` and appends
+  # filesystem info, so a comparison against it never failed for the
+  # right reason. Detected once from $(uname).
+  case "$(uname -s)" in
+    Darwin) stat -f %Lp "$1" ;;
+    *) stat -c %a "$1" ;;
+  esac
+}
+
 mkrepo() {
   mkdir -p "$1"
   git -C "$1" init -q                              # portable: `init -b main` needs git >= 2.28
@@ -2521,7 +2532,7 @@ if [ "$(id -u)" != 0 ]; then
     || fail "perm: sync did not report the unwritable skip (out: $perm_out)"
   cmp -s "$wperm/AGENTS.md" "$T/perm/agents.bak" \
     || fail "perm: sync modified an unwritable AGENTS.md"
-  [ "$(stat -f %Lp "$wperm/AGENTS.md" 2>/dev/null || stat -c %a "$wperm/AGENTS.md")" = "444" ] \
+  [ "$(file_mode "$wperm/AGENTS.md")" = "444" ] \
     || fail "perm: sync changed the mode of an unwritable AGENTS.md"
   chmod 644 "$wperm/AGENTS.md"
   ok "sync skips an unwritable AGENTS.md, leaving content and mode untouched"
@@ -2533,7 +2544,7 @@ if [ "$(id -u)" != 0 ]; then
     || fail "perm: sync exited non-zero refreshing a 0600 AGENTS.md (out: $perm2_out)"
   echo "$perm2_out" | grep -q "AGENTS.md.*(refreshed)" \
     || fail "perm: sync did not refresh the 0600 AGENTS.md (out: $perm2_out)"
-  [ "$(stat -f %Lp "$wperm/AGENTS.md" 2>/dev/null || stat -c %a "$wperm/AGENTS.md")" = "600" ] \
+  [ "$(file_mode "$wperm/AGENTS.md")" = "600" ] \
     || fail "perm: refresh did not carry the 0600 mode over to the replacement"
   chmod 644 "$wperm/AGENTS.md"
   ok "a refreshed AGENTS.md carries the original file's permission bits"
