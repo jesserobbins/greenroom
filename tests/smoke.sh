@@ -2779,4 +2779,56 @@ PY
 [ -z "$(ls -A "$nfx/wrapper")" ] || fail "nofault: wrapper is not empty after the failed create"
 ok "a failed fresh create leaves no .tmp residue when cwd is outside the wrapper"
 
+# --- 110. the private-scaffold role matchers recognize BOTH shipped
+#          generations of the template. The 0.2.0-alpha template
+#          (38ae599) self-sentence reads "Launching directly inside `Z/`
+#          fragments session history into a separate bucket..."; the
+#          current one reads "A launch inside `Z/` puts session history
+#          in a separate bucket...". Private scaffolds are never
+#          rewritten by sync, so the older wording must still resolve.
+#          The fixture below carries the legacy sentences verbatim. ---
+mkdir -p "$T/legrole/demo-private"
+cat > "$T/legrole/demo-private/AGENTS.md" <<'EOF'
+# AGENTS.md
+
+## What this repo is
+
+Private notes for the `demo` project. The public code repo is the sibling directory `../demo-public/`. (Not yet pushed to GitHub.)
+
+## Launch from the wrapper, not from here
+
+Launching directly inside `demo-private/` fragments session history into a separate bucket and breaks continuity with the rest of the project. If you notice the session is rooted here, flag it and relaunch at the wrapper instead of proceeding.
+EOF
+SCRIPT="$SCRIPT" python3 - "$T/legrole" <<'PY' || fail "legrole: legacy scaffold wording did not resolve"
+import importlib.util, os, sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("gr", os.environ["SCRIPT"])
+gr = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gr)
+
+wrapper = Path(sys.argv[1])
+assert gr._configured_roles(wrapper, ["demo-private"], "demo") == (
+    "demo-private", "demo-public"), "legacy self-sentence must resolve"
+
+subs = {
+    "{{PROJECT_NAME}}": "demo",
+    "{{PUBLIC_DIR_NAME}}": "demo-public",
+    "{{PRIVATE_DIR_NAME}}": "demo-private",
+    "{{REPO_LINK}}": "(Not yet pushed to GitHub.)",
+}
+cur = wrapper / "demo-private"
+cur.mkdir(exist_ok=True)
+(cur / "AGENTS.md").write_text(gr.render_template("private_AGENTS.md", subs))
+assert gr._configured_roles(wrapper, ["demo-private"], "demo") == (
+    "demo-private", "demo-public"), "current scaffold render must still resolve"
+
+(cur / "AGENTS.md").write_text(
+    gr.render_template("private_AGENTS.md", subs).replace(
+        "inside `demo-private/`", "inside `demo-public/`"))
+assert gr._configured_roles(wrapper, ["demo-private"], "demo") == (
+    None, None), "a scaffold naming another dir as self must carry no role evidence"
+PY
+ok "private role matching covers both shipped scaffold generations"
+
 echo "all $pass checks passed"

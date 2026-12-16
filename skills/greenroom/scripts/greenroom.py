@@ -1503,7 +1503,8 @@ PRIVATE_ROLE_RE = re.compile(
     r"The public code repo is the sibling directory `\.\./([^`/]+)/`\."
 )
 PRIVATE_SELF_RE = re.compile(
-    r"A launch inside `([^`/]+)/` puts session history in a separate bucket"
+    r"(?:A launch inside|Launching directly inside) `([^`/]+)/` "
+    r"(?:puts|fragments) session history (?:in|into) a separate bucket"
 )
 
 
@@ -1521,6 +1522,15 @@ def _configured_roles(
     AGENTS.md matches the scaffold render and names its own directory as
     the private side; hand-edited files and other projects' scaffolds
     carry no role evidence.
+
+    Both shipped generations of the private scaffold must match. The
+    role sentence is identical in the 0.2.0-alpha template (38ae599) and
+    the current one; the self sentence was reworded -- "Launching
+    directly inside `Z/` fragments session history into a separate
+    bucket" became "A launch inside `Z/` puts session history in a
+    separate bucket". Private scaffolds are never rewritten by sync, so
+    wrappers scaffolded by the older greenroom still carry the older
+    wording and must still resolve.
     """
     for repo in repos:
         try:
