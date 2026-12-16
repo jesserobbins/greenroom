@@ -602,7 +602,7 @@ def write_agents_md(
         try:
             with open(path, "a"):
                 pass
-        except PermissionError as exc:
+        except OSError as exc:
             warn(f"{path} is not writable ({exc}); leaving it untouched")
             return path, "skipped (unwritable)"
         try:

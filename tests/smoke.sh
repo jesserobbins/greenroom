@@ -2465,6 +2465,37 @@ print("ok")
 PY
 ok "a failed AGENTS.md replace leaves the original file intact with no temp residue"
 
+# Same fault-injection style for the WRITABILITY PROBE itself: an OSError
+# that is not a PermissionError -- errno EROFS, as from a read-only bind
+# mount -- must route through the same "skipped (unwritable)" path instead
+# of escaping as a traceback. The probe opens for append; only that call
+# faults, so the earlier evidence read_text is untouched.
+SCRIPT="$SCRIPT" python3 - "$wa" <<'PY'
+import builtins, errno, importlib.util, os, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("pd", os.environ["SCRIPT"])
+pd = importlib.util.module_from_spec(spec); spec.loader.exec_module(pd)
+wrapper = Path(sys.argv[1])
+path = wrapper / "AGENTS.md"
+before = path.read_text()
+orig_open = builtins.open
+def rofs_probe(file, mode="r", *a, **kw):
+    if mode.startswith("a") and Path(file) == path:
+        raise OSError(errno.EROFS, "Read-only file system", str(file))
+    return orig_open(file, mode, *a, **kw)
+builtins.open = rofs_probe
+try:
+    _, state = pd.write_agents_md(
+        wrapper, "atomictest", ["atomictest-private", "atomictest-public"],
+        "atomictest-private")  # a different canonical forces the refresh write
+finally:
+    builtins.open = orig_open
+assert state == "skipped (unwritable)", f"expected skipped (unwritable), got {state!r}"
+assert path.read_text() == before, "the EROFS probe disturbed the original file"
+print("ok")
+PY
+ok "an EROFS (read-only mount) probe failure skips the file instead of crashing"
+
 # --- 100. the atomic write's staging file is UNIQUELY named (mkstemp), so a
 #          user's own AGENTS.md.tmp -- a draft or backup sitting next to the
 #          real file -- is never mistaken for staging space. The old fixed
