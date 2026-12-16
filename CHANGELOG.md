@@ -37,21 +37,29 @@ reaches a stable release.
   falsely reported as hand-edited.
 - A plain `sync` now respects the wrapper's configured public name: when the
   existing `AGENTS.md` matches an authored render naming a repo that still
-  exists, that repo stays canonical — `--canonical` overrides it, and a real
-  `*-public` repo that is not already canonical is still promoted to it.
-- `AGENTS.md` is written atomically (temp file in the wrapper directory, then
-  `os.replace`), so a crash mid-write can no longer leave empty or partial
-  content that a later sync would misclassify as hand-edited. On a write
+  exists, that repo stays canonical — `--canonical` overrides it. Promotion
+  of the public repo now requires configured-role evidence: the private
+  scaffold's own `AGENTS.md` must record the current canonical as the
+  configured private repo, and the configured public repo must have appeared
+  under the wrapper. An explicit `--canonical` is recorded in the
+  `.greenroom` marker (`canonical_explicit`) so the choice survives later
+  plain syncs even when it names the scaffold-default private repo; a marker
+  without the key keeps the scaffold-default promotion.
+- `AGENTS.md` is written atomically: a unique, exclusively-created staging
+  file in the wrapper directory, then `os.replace`. Fresh creates open the
+  staging file with mode 0666 so the kernel applies the process umask and
+  any directory default-ACL policy in one step; refreshes stage privately
+  with `mkstemp` (0600) and carry the original file's permission bits over
+  before the replace (a 0600 file stays 0600 instead of becoming 0644). A
+  crash mid-write can no longer leave empty or partial content that a later
+  sync would misclassify as hand-edited, a user's own `AGENTS.md.tmp` is no
+  longer truncated and renamed over the real file, concurrent syncs no
+  longer share a staging path, and a failed write cleans the staging file
+  from the wrapper directory — never from the process's cwd. On a write
   failure the original file is left intact and sync reports
   `skipped (unwritable)`; an unparseable or unreadable file reports
   `skipped (unreadable)`. An already-current file reports `(current)` and is
   left byte-for-byte untouched.
-- The atomic write now stages in a unique `mkstemp` temp file, so a user's
-  own `AGENTS.md.tmp` is no longer truncated and renamed over the real file,
-  and concurrent syncs no longer share a staging path. A refresh skips an
-  unwritable `AGENTS.md` (`skipped (unwritable)`) instead of silently
-  replacing it, and the replacement carries the original file's permission
-  bits (a 0600 file stays 0600 instead of becoming 0644).
 
 ### Fixed
 - `tests/smoke.sh` is hermetic against a user's global gitignore: `mkrepo` now

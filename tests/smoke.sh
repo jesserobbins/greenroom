@@ -2671,36 +2671,43 @@ ok "a non-lowercase render-time canonical is still recovered by sync"
 #          private-only wrapper. Promotion used to fire on ANY non-private
 #          sibling once the file's canonical ended in `-private`, so a
 #          `demo-docs` fork dropped beside a private-only wrapper was
-#          adopted as "the published repo". Provisionality is a role read
-#          from the private scaffold's recorded configured public name: no
-#          configured public repo, no promotion. ---
+#          adopted as "the published repo". The DEFAULT private name is
+#          used on purpose: with a custom `--private-name notes` the old
+#          suffix-based catch-all never fired and the test passed without
+#          isolating the regression. No configured public repo, no
+#          promotion. ---
 mkdir -p "$T/nosteal"
-"$SCRIPT" new demo --parent "$T/nosteal" --private-name notes >/dev/null
+"$SCRIPT" new demo --parent "$T/nosteal" >/dev/null
 wns="$T/nosteal/demo"
-grep -q '^- `notes/` -- the public code' "$wns/AGENTS.md" \
-  || fail "nosteal setup: AGENTS.md does not name the custom private repo as canonical"
+grep -q '^- `demo-private/` -- the public code' "$wns/AGENTS.md" \
+  || fail "nosteal setup: AGENTS.md does not name the default private repo as canonical"
 mkrepo "$wns/demo-docs"
 ns_out="$("$SCRIPT" sync --wrapper "$wns" 2>&1)" \
   || fail "nosteal: sync exited non-zero (out: $ns_out)"
-grep -q '^- `notes/` -- the public code' "$wns/AGENTS.md" \
+grep -q '^- `demo-private/` -- the public code' "$wns/AGENTS.md" \
   || fail "nosteal: a demo-docs sibling stole the canonical (out: $ns_out)"
 ok "a docs sibling never steals the canonical from a private-only wrapper"
 
 # --- 106. the CONFIGURED public repo appearing later still promotes, even
-#          under a custom --private-name. The old detector keyed on the
-#          `-private` suffix, so `--private-name notes` was never
-#          provisional and a later demo-public was never adopted. ---
+#          under a custom --private-name. Both names are custom and the
+#          public repo has no `-public` suffix on purpose: `--public-name
+#          code` means adding a `code/` repo is promoted ONLY by
+#          configured-role evidence (the private scaffold's recorded
+#          public name) -- the old suffix-based code preferred any
+#          `*-public` repo and would never have adopted `code`. ---
 mkdir -p "$T/laterpub"
-"$SCRIPT" new demo --parent "$T/laterpub" --private-name notes >/dev/null
+"$SCRIPT" new demo --parent "$T/laterpub" --private-name notes --public-name code >/dev/null
 wlp="$T/laterpub/demo"
-mkrepo "$wlp/demo-public"
+grep -q '^- `notes/` -- the public code' "$wlp/AGENTS.md" \
+  || fail "laterpub setup: AGENTS.md does not name the custom private repo as canonical"
+mkrepo "$wlp/code"
 lp_out="$("$SCRIPT" sync --wrapper "$wlp" 2>&1)" \
   || fail "laterpub: sync exited non-zero (out: $lp_out)"
 echo "$lp_out" | grep -q "AGENTS.md.*(refreshed)" \
   || fail "laterpub: sync did not refresh when the configured public appeared (out: $lp_out)"
-grep -q '^- `demo-public/` -- the public code' "$wlp/AGENTS.md" \
-  || fail "laterpub: the configured public repo was never promoted (out: $lp_out)"
-ok "the configured public repo promotes even under a custom --private-name"
+grep -q '^- `code/` -- the public code' "$wlp/AGENTS.md" \
+  || fail "laterpub: the configured public repo `code` was never promoted (out: $lp_out)"
+ok "the configured public repo promotes by role evidence, not by suffix"
 
 # --- 107. a public repo literally named `release-private` is never
 #          misclassified as provisional and demoted. The suffix test read
