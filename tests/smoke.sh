@@ -2706,7 +2706,7 @@ lp_out="$("$SCRIPT" sync --wrapper "$wlp" 2>&1)" \
 echo "$lp_out" | grep -q "AGENTS.md.*(refreshed)" \
   || fail "laterpub: sync did not refresh when the configured public appeared (out: $lp_out)"
 grep -q '^- `code/` -- the public code' "$wlp/AGENTS.md" \
-  || fail "laterpub: the configured public repo `code` was never promoted (out: $lp_out)"
+  || fail "laterpub: the configured public repo 'code' was never promoted (out: $lp_out)"
 ok "the configured public repo promotes by role evidence, not by suffix"
 
 # --- 107. a public repo literally named `release-private` is never
