@@ -2955,4 +2955,33 @@ else
   ok "(root) unwritable-wrapper marker failure not testable; skipped"
 fi
 
+# --- 115. a read-only (0444) marker is not overwritten by an explicit
+#          --canonical sync. os.replace ignores the destination file's own
+#          mode when the directory is writable, so the same writability
+#          probe write_agents_md applies to AGENTS.md must guard the
+#          marker too. Root ignores these bits; run only as a normal
+#          user (same gate as block 101). ---
+mkdir -p "$T/romark"
+"$SCRIPT" new demo --parent "$T/romark" >/dev/null
+wrm="$T/romark/demo"
+rm_out="$("$SCRIPT" sync --wrapper "$wrm" --canonical demo-private 2>&1)" \
+  || fail "romark setup: explicit sync exited non-zero (out: $rm_out)"
+rm_before="$(cat "$wrm/.greenroom")"
+mkrepo "$wrm/demo-public"
+if [ "$(id -u)" != 0 ]; then
+  chmod 0444 "$wrm/.greenroom"
+  rm_out="$("$SCRIPT" sync --wrapper "$wrm" --canonical demo-public 2>&1)" \
+    || fail "romark: sync exited non-zero on the read-only marker (out: $rm_out)"
+  echo "$rm_out" | grep -q "an explicit --canonical choice will not persist to later syncs" \
+    || fail "romark: the read-only marker did not warn about the lost explicit choice (out: $rm_out)"
+  [ "$(cat "$wrm/.greenroom")" = "$rm_before" ] \
+    || fail "romark: the read-only marker was overwritten"
+  [ "$(file_mode "$wrm/.greenroom")" = "444" ] \
+    || fail "romark: sync changed the mode of the read-only marker"
+  chmod 644 "$wrm/.greenroom"
+  ok "a read-only marker is probed and left untouched instead of overwritten"
+else
+  ok "(root) read-only-marker skip not testable; skipped"
+fi
+
 echo "all $pass checks passed"

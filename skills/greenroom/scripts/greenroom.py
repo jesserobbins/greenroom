@@ -562,6 +562,24 @@ def write_workspace_readme(
     return readme, "skipped"
 
 
+def _writability_probe_error(path: Path) -> Optional[OSError]:
+    """Why an in-place write to `path` would clobber it, or None if it is safe.
+
+    os.replace succeeds even when the destination file itself is unwritable
+    (a rename needs only directory write permission), and _write_text_atomic
+    replaces via rename -- so a 0444 file would be silently overwritten.
+    Opening for append fails on an unwritable file without truncating it,
+    which makes it the probe: callers warn and leave the file untouched when
+    this returns an error.
+    """
+    try:
+        with open(path, "a"):
+            pass
+    except OSError as exc:
+        return exc
+    return None
+
+
 def write_agents_md(
     wrapper: Path, project_name: str, repos: list[str], canonical: Optional[str]
 ) -> tuple[Path, str]:
@@ -597,13 +615,11 @@ def write_agents_md(
             return path, "current"
         # os.replace succeeds even when the destination file itself is
         # unwritable (a rename needs only directory write permission), so
-        # probe writability first: opening for append fails on an unwritable
-        # file without truncating it. Without this, a 0444 AGENTS.md would be
-        # silently replaced instead of skipped.
-        try:
-            with open(path, "a"):
-                pass
-        except OSError as exc:
+        # probe writability first -- see _writability_probe_error. Without
+        # this, a 0444 AGENTS.md would be silently replaced instead of
+        # skipped.
+        exc = _writability_probe_error(path)
+        if exc is not None:
             warn(f"{path} is not writable ({exc}); leaving it untouched")
             return path, "skipped (unwritable)"
         try:
@@ -709,15 +725,20 @@ def write_greenroom_marker(
     data.setdefault("schema", 1)
     existed = path.exists()
     payload = json.dumps(data) + "\n"
+    if existed:
+        # Same probe write_agents_md applies before replacing AGENTS.md:
+        # os.replace ignores the destination file's own mode, so without it
+        # a read-only marker would be silently overwritten.
+        exc = _writability_probe_error(path)
+        if exc is not None:
+            warn(f"{path} is not writable ({exc}); leaving it untouched; "
+                 "an explicit --canonical choice will not persist to later syncs")
+            return path
     try:
-        if existed:
-            _write_text_atomic(path, payload, carry_mode_from=path)
-        else:
-            _write_text_atomic(path, payload)
+        _write_text_atomic(path, payload, carry_mode_from=path if existed else None)
     except OSError as exc:
         warn(f"could not update {path}: {exc}; leaving it untouched; "
              "an explicit --canonical choice will not persist to later syncs")
-        return path
     return path
 
 
