@@ -2974,14 +2974,69 @@ if [ "$(id -u)" != 0 ]; then
     || fail "romark: sync exited non-zero on the read-only marker (out: $rm_out)"
   echo "$rm_out" | grep -q "an explicit --canonical choice will not persist to later syncs" \
     || fail "romark: the read-only marker did not warn about the lost explicit choice (out: $rm_out)"
+  echo "$rm_out" | grep -q "later plain syncs will keep using 'demo-private'" \
+    || fail "romark: the warning did not name the retained explicit choice (out: $rm_out)"
   [ "$(cat "$wrm/.greenroom")" = "$rm_before" ] \
     || fail "romark: the read-only marker was overwritten"
   [ "$(file_mode "$wrm/.greenroom")" = "444" ] \
     || fail "romark: sync changed the mode of the read-only marker"
+  # The recorded choice still wins: a later PLAIN sync (no --canonical)
+  # renders the recorded canonical and, because the marker write path has
+  # nothing to change, fires no persistence warning either.
+  rm_out="$(GREENROOM_TEST_NO_EDITOR=1 "$SCRIPT" sync --wrapper "$wrm" 2>&1)" \
+    || fail "romark: plain sync exited non-zero on the read-only marker (out: $rm_out)"
+  grep -q '^- `demo-private/` -- the public code' "$wrm/AGENTS.md" \
+    || fail "romark: plain sync did not keep rendering the recorded canonical (out: $rm_out)"
+  echo "$rm_out" | grep -q "will not persist" \
+    && fail "romark: plain sync warned about persistence on a read-only marker (out: $rm_out)"
   chmod 644 "$wrm/.greenroom"
   ok "a read-only marker is probed and left untouched instead of overwritten"
+  ok "a plain sync after the failed write still renders the recorded canonical"
 else
   ok "(root) read-only-marker skip not testable; skipped"
 fi
+
+# --- 116. a marker that ALREADY records the requested --canonical makes
+#          the explicit sync a no-op on the marker: no write is attempted,
+#          so a read-only marker gets no spurious "will not persist"
+#          warning for a choice that IS already in effect. Root ignores
+#          these bits; run only as a normal user (same gate as block 101). ---
+mkdir -p "$T/samemark"
+"$SCRIPT" new demo --parent "$T/samemark" >/dev/null
+wsm="$T/samemark/demo"
+sm_out="$("$SCRIPT" sync --wrapper "$wsm" --canonical demo-private 2>&1)" \
+  || fail "samemark setup: explicit sync exited non-zero (out: $sm_out)"
+sm_before="$(cat "$wsm/.greenroom")"
+if [ "$(id -u)" != 0 ]; then
+  chmod 0444 "$wsm/.greenroom"
+  sm_out="$("$SCRIPT" sync --wrapper "$wsm" --canonical demo-private 2>&1)" \
+    || fail "samemark: sync exited non-zero with the choice already recorded (out: $sm_out)"
+  echo "$sm_out" | grep -q "will not persist" \
+    && fail "samemark: an already-recorded choice still warned it would not persist (out: $sm_out)"
+  [ "$(cat "$wsm/.greenroom")" = "$sm_before" ] \
+    || fail "samemark: the satisfied marker was rewritten"
+  [ "$(file_mode "$wsm/.greenroom")" = "444" ] \
+    || fail "samemark: sync changed the mode of the read-only marker"
+  chmod 644 "$wsm/.greenroom"
+  ok "a sync whose choice is already recorded does not warn or rewrite the marker"
+else
+  ok "(root) already-recorded marker skip not testable; skipped"
+fi
+
+# --- 117. a degenerate marker (invalid JSON) warns that an explicit
+#          --canonical choice will not persist: like the unwritable
+#          marker, this path skips recording the choice. The marker is
+#          left untouched. ---
+mkdir -p "$T/badmark"
+"$SCRIPT" new demo --parent "$T/badmark" >/dev/null
+wbm="$T/badmark/demo"
+printf 'not json' > "$wbm/.greenroom"
+bm_out="$("$SCRIPT" sync --wrapper "$wbm" --canonical demo-private 2>&1)" \
+  || fail "badmark: sync exited non-zero on an invalid marker (out: $bm_out)"
+echo "$bm_out" | grep -q "an explicit --canonical choice will not persist to later syncs" \
+  || fail "badmark: the invalid marker did not warn the choice will not persist (out: $bm_out)"
+[ "$(cat "$wbm/.greenroom")" = "not json" ] \
+  || fail "badmark: the invalid marker was rewritten"
+ok "a degenerate marker warns the explicit choice will not persist"
 
 echo "all $pass checks passed"

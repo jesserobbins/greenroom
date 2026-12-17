@@ -563,7 +563,8 @@ def write_workspace_readme(
 
 
 def _writability_probe_error(path: Path) -> Optional[OSError]:
-    """Why an in-place write to `path` would clobber it, or None if it is safe.
+    """Return the error from opening `path` for append, or None if it is
+    writable and may be replaced.
 
     os.replace succeeds even when the destination file itself is unwritable
     (a rename needs only directory write permission), and _write_text_atomic
@@ -683,6 +684,29 @@ def write_gemini_settings(wrapper: Path) -> tuple[Path, str]:
     return settings_path, status
 
 
+# Persistent-choice warnings share one tail so they stay in sync: every
+# path that leaves an explicit --canonical choice unrecorded (unreadable
+# marker, non-object marker, unwritable marker, failed atomic write)
+# appends it.
+_PERSIST_WARNING = (
+    "an explicit --canonical choice will not persist to later syncs"
+)
+
+
+def _retained_choice_note(previous: object) -> str:
+    """The clause naming the older explicit choice a failed write leaves in place.
+
+    Appended to the persistence warning when the loaded marker already
+    records an explicit canonical: the new choice is lost, but the recorded
+    one still rules later plain syncs, and the warning should say which.
+    `previous` must be read BEFORE the marker dict is overwritten with the
+    new choice.
+    """
+    if isinstance(previous, str):
+        return f"; later plain syncs will keep using '{previous}'"
+    return ""
+
+
 def write_greenroom_marker(
     wrapper: Path, canonical_explicit: Optional[str] = None
 ) -> Path:
@@ -711,15 +735,24 @@ def write_greenroom_marker(
             path.write_text(json.dumps({"schema": 1}) + "\n", encoding="utf-8")
         return path
     data: dict = {}
+    previous: object = None
     if path.exists():
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            warn(f"{path} is not readable JSON; leaving it untouched")
+            warn(f"{path} is not readable JSON; leaving it untouched; "
+                 f"{_PERSIST_WARNING}")
             return path
         if not isinstance(loaded, dict):
-            warn(f"{path} is not a JSON object; leaving it untouched")
+            warn(f"{path} is not a JSON object; leaving it untouched; "
+                 f"{_PERSIST_WARNING}")
             return path
+        if loaded.get("canonical_explicit") == canonical_explicit:
+            # The request is already on record: rewriting would only risk a
+            # spurious "will not persist" warning on a read-only marker for
+            # a choice that IS already in effect. Leave the marker alone.
+            return path
+        previous = loaded.get("canonical_explicit")
         data = loaded
     data["canonical_explicit"] = canonical_explicit
     data.setdefault("schema", 1)
@@ -732,13 +765,13 @@ def write_greenroom_marker(
         exc = _writability_probe_error(path)
         if exc is not None:
             warn(f"{path} is not writable ({exc}); leaving it untouched; "
-                 "an explicit --canonical choice will not persist to later syncs")
+                 f"{_PERSIST_WARNING}{_retained_choice_note(previous)}")
             return path
     try:
         _write_text_atomic(path, payload, carry_mode_from=path if existed else None)
     except OSError as exc:
         warn(f"could not update {path}: {exc}; leaving it untouched; "
-             "an explicit --canonical choice will not persist to later syncs")
+             f"{_PERSIST_WARNING}{_retained_choice_note(previous)}")
     return path
 
 
