@@ -715,7 +715,8 @@ def write_greenroom_marker(
         else:
             _write_text_atomic(path, payload)
     except OSError as exc:
-        warn(f"could not update {path}: {exc}; leaving it untouched")
+        warn(f"could not update {path}: {exc}; leaving it untouched; "
+             "an explicit --canonical choice will not persist to later syncs")
         return path
     return path
 

@@ -2924,4 +2924,35 @@ assert marker.get("canonical_explicit") == "demo-private", marker
 PY
 ok "an empty --canonical leaves the recorded choice alone"
 
+# --- 114. a marker update that cannot be written warns that an explicit
+#          --canonical choice will not persist, leaves the recorded marker
+#          byte-identical, and leaves no staging residue in the wrapper.
+#          The write is forced to fail by making the wrapper DIRECTORY
+#          non-writable (chmod 555): the marker file itself stays writable,
+#          so only the atomic staging/replace step can fail. Permissions
+#          are restored so later cleanup still works. Root bypasses these
+#          bits; run only as a normal user (same gate as block 101). ---
+mkdir -p "$T/markfail"
+"$SCRIPT" new demo --parent "$T/markfail" >/dev/null
+wmf="$T/markfail/demo"
+mf_out="$("$SCRIPT" sync --wrapper "$wmf" --canonical demo-private 2>&1)" \
+  || fail "markfail setup: explicit sync exited non-zero (out: $mf_out)"
+mf_before="$(cat "$wmf/.greenroom")"
+mkrepo "$wmf/demo-public"
+if [ "$(id -u)" != 0 ]; then
+  chmod 555 "$wmf"
+  mf_out="$(GREENROOM_TEST_NO_EDITOR=1 "$SCRIPT" sync --wrapper "$wmf" --canonical demo-public 2>&1)" \
+    || { chmod 755 "$wmf"; fail "markfail: sync exited non-zero on the unwritable wrapper (out: $mf_out)"; }
+  chmod 755 "$wmf"
+  echo "$mf_out" | grep -q "an explicit --canonical choice will not persist to later syncs" \
+    || fail "markfail: the failed marker write did not warn about the lost explicit choice (out: $mf_out)"
+  [ "$(cat "$wmf/.greenroom")" = "$mf_before" ] \
+    || fail "markfail: the failed marker write altered the existing marker"
+  [ -z "$(find "$wmf" -maxdepth 1 -name '.*.tmp')" ] \
+    || fail "markfail: a staging .tmp file was left in the wrapper"
+  ok "a failed marker update warns the explicit choice will not persist and leaves the marker intact"
+else
+  ok "(root) unwritable-wrapper marker failure not testable; skipped"
+fi
+
 echo "all $pass checks passed"
