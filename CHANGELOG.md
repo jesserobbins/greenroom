@@ -5,6 +5,47 @@ All notable changes to greenroom are recorded here. The format follows
 to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it
 reaches a stable release.
 
+## [0.2.5-alpha] - 2026-12-16
+
+### Fixed
+
+- **An explicit `--canonical` choice now persists.** `sync --canonical demo-private`
+  records the choice in a `.greenroom` marker inside the wrapper, so later plain
+  `sync` runs keep it instead of re-deriving the canonical and flipping the
+  wrapper back to the promoted public repo. `retrofit` honors the same recorded
+  choice. An empty `--canonical ""` no longer silently erases a recorded choice.
+  When the marker cannot be written (read-only marker or wrapper, failed atomic
+  write), sync warns that the explicit choice will not persist to later syncs —
+  and names the previously recorded choice that stays in effect, if any. If the
+  marker already records the requested choice, sync no longer rewrites it or
+  warns. Degenerate markers (unreadable, invalid JSON, non-object JSON) carry
+  the same warning.
+- **Canonical selection is role-based, not name-suffix-based.** Sync promotes a
+  provisional private canonical by the public/private roles the scaffold
+  recorded (matching both shipped template generations, back to v0.2.0-alpha),
+  not by `-public`/`-private` suffixes — so a public repo literally named
+  `release-private` and a private repo named `notes` are both classified
+  correctly. A legacy `CLAUDE.md` is read as canonical evidence during
+  migration, and an authored `AGENTS.md` whose canonical repo has since been
+  renamed still refreshes instead of stalling behind `(exists)`.
+- **AGENTS.md writes are atomic and permission-safe.** Writes stage in a unique
+  `mkstemp` temp file in the destination directory with kernel-applied modes
+  (no umask dance, no ACL override), then `os.replace` — so a crash mid-write
+  can no longer truncate `AGENTS.md`, concurrent syncs cannot collide on a
+  shared temp path, and a read-only `AGENTS.md` (or `.greenroom` marker) is
+  probed and skipped instead of silently replaced. A failed temp-file cleanup
+  is anchored to the destination directory, not the caller's cwd. An unreadable
+  `AGENTS.md` aborts with a warning instead of a traceback; an already-current
+  file is not rewritten.
+- Sync's catch-all no longer adopts any non-private sibling as the published
+  repo, and the canonical-name extraction handles uppercase, underscores, and
+  dots in repo names.
+
+### Changed
+
+- The sync tool table in generated docs names examples, not an exhaustive list
+  of agents sync can register.
+
 ## [0.2.4] - 2026-12-04
 
 ### Added
@@ -370,6 +411,7 @@ behavior may still change.
 [#2]: https://github.com/jesserobbins/greenroom/issues/2
 [#3]: https://github.com/jesserobbins/greenroom/issues/3
 [#4]: https://github.com/jesserobbins/greenroom/issues/4
+[0.2.5-alpha]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.5-alpha
 [0.2.4]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.4
 [0.2.3]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.3
 [0.2.2-alpha]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.2-alpha
