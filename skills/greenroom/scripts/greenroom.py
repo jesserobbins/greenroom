@@ -36,6 +36,7 @@ SKILL_DIR = SCRIPT_DIR.parent
 TEMPLATES_DIR = SKILL_DIR / "templates"
 
 PRIVATE_SUBDIRS = ["docs", "notes", "drafts", "reviews", "research"]
+SUPERPOWERS_SUBDIRS: list[str] = ["docs/superpowers/specs", "docs/superpowers/plans"]
 
 # Branch-name prefixes whose unmerged tips signal private-bound work.
 # Retroactive heuristic: files reachable from these refs but not from the
@@ -1298,6 +1299,26 @@ def write_private_scaffold(
         d = private_dir / sub
         d.mkdir()
         (d / ".gitkeep").touch()
+
+    ensure_superpowers_dirs(private_dir)
+
+
+def ensure_superpowers_dirs(private_dir: Path) -> list[str]:
+    """Create the superpowers doc folders under the private repo if absent.
+
+    Idempotent: returns the relative paths it created (empty when all
+    existed) and never touches an existing .gitkeep.
+    """
+    created: list[str] = []
+    for sub in SUPERPOWERS_SUBDIRS:
+        d = private_dir / sub
+        if not d.exists():
+            d.mkdir(parents=True, exist_ok=True)
+            created.append(sub)
+        keep = d / ".gitkeep"
+        if not keep.exists():
+            keep.touch()
+    return created
 
 
 def check_plugin_configs(old_path: Path) -> list[Path]:

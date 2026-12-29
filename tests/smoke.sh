@@ -437,6 +437,11 @@ w="$T/agtest/agtest"
 [ -f "$w/agtest-private/AGENTS.md" ] || fail "new did not write per-repo private AGENTS.md"
 ok "core writes wrapper AGENTS.md and per-repo private AGENTS.md"
 
+for sub in docs/superpowers/specs docs/superpowers/plans; do
+  [ -f "$w/agtest-private/$sub/.gitkeep" ] || fail "new did not scaffold $sub/.gitkeep in the private repo"
+done
+ok "new scaffolds docs/superpowers/{specs,plans} with .gitkeep"
+
 # --- 9. Claude pointer is exactly '@AGENTS.md' ---
 cm="$w/CLAUDE.md"
 [ -f "$cm" ] || fail "new did not write wrapper CLAUDE.md"
