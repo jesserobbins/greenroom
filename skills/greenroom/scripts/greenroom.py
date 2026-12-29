@@ -1809,10 +1809,21 @@ def cmd_sync(args: argparse.Namespace) -> None:
     # Superpowers doc folders: created before any other write, so an
     # unwritable private repo warns and exits here instead of surfacing
     # later as a raw OSError from a per-repo write (e.g. the .claude/
-    # grants mkdir). Canonical private repo only; no line when the
-    # wrapper has none.
+    # grants mkdir). The configured private repo wins -- role evidence in
+    # its own AGENTS.md reveals a custom `--private-name` no suffix would,
+    # and covers a private-canonical wrapper, where the name-convention
+    # lookup's src exclusion would hide the private repo (it IS the
+    # canonical). The convention lookup stays as the fallback for legacy
+    # `private/` dirs and hand-edited scaffolds; no line when the wrapper
+    # has no private repo at all.
     superpowers_state: Optional[str] = None
-    private_dir = _find_existing_private(wrapper, project_name, wrapper / canonical)
+    configured_private, _configured_public = _configured_roles(
+        wrapper, repos, project_name
+    )
+    if configured_private is not None:
+        private_dir = wrapper / configured_private
+    else:
+        private_dir = _find_existing_private(wrapper, project_name, wrapper / canonical)
     if private_dir is not None:
         try:
             sp_created = ensure_superpowers_dirs(private_dir)

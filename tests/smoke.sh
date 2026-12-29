@@ -942,6 +942,30 @@ chmod u+w "$T/spwrap3/spwrap3-private"
 [ "$rc" -ne 0 ] || fail "sync succeeded despite an unwritable private repo (out: $out5)"
 echo "$out5" | grep -q 'superpowers' || fail "unwritable private repo produced no superpowers warning (out: $out5)"
 ok "sync warns and exits non-zero when the private repo cannot take the superpowers folders"
+# custom --private-name: the configured private repo (role evidence in its
+# AGENTS.md, no -private suffix to reveal it) gets the folders too
+mkdir -p "$T/spwrap4"
+"$SCRIPT" new demo --parent "$T/spwrap4" --private-name notes >/dev/null
+rm -rf "$T/spwrap4/demo/notes/docs/superpowers"
+sp4_out="$("$SCRIPT" sync --wrapper "$T/spwrap4/demo" 2>&1)" \
+  || fail "spwrap4: custom --private-name sync exited non-zero (out: $sp4_out)"
+for sub in docs/superpowers/specs docs/superpowers/plans; do
+  [ -f "$T/spwrap4/demo/notes/$sub/.gitkeep" ] || fail "sync did not add $sub/.gitkeep to a custom --private-name repo"
+done
+echo "$sp4_out" | grep -q 'superpowers: specs/, plans/ (added)' \
+  || fail "custom --private-name sync summary lacks the added line (out: $sp4_out)"
+ok "sync adds the superpowers folders to a custom --private-name private repo"
+# private-canonical wrapper: the canonical IS the configured private repo;
+# the src-exclusion in the name-convention lookup must not hide it
+mkdir -p "$T/spwrap5"
+"$SCRIPT" new demo --parent "$T/spwrap5" >/dev/null
+sp5_out="$("$SCRIPT" sync --wrapper "$T/spwrap5/demo" --canonical demo-private 2>&1)" \
+  || fail "spwrap5: private-canonical sync exited non-zero (out: $sp5_out)"
+echo "$sp5_out" | grep -q 'superpowers: specs/, plans/ (present)' \
+  || fail "private-canonical sync lacks the superpowers present line (out: $sp5_out)"
+[ -f "$T/spwrap5/demo/demo-private/docs/superpowers/specs/.gitkeep" ] \
+  || fail "private-canonical wrapper is missing the superpowers specs folder"
+ok "sync reports the superpowers folders in a private-canonical wrapper"
 
 # --- 24. GREENROOM_ROOT boundary: a wrapper above the boundary is refused ---
 mkdir -p "$T/below/proj"
