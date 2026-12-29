@@ -5,6 +5,12 @@ All notable changes to greenroom are recorded here. The format follows
 to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it
 reaches a stable release.
 
+## [0.3.1] - 2026-12-29
+
+### Fixed
+
+- Plugin install no longer fails validation with `command file "add.md": parsing command frontmatter ... did not find expected key`. The `description` and `argument-hint` values in `commands/add.md`, `commands/new.md`, and `commands/sync.md` are now double-quoted; an unquoted value that starts with `[` reads as a YAML flow sequence. A smoke check parses every command's frontmatter.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added
@@ -418,6 +424,7 @@ behavior may still change.
 [#2]: https://github.com/jesserobbins/greenroom/issues/2
 [#3]: https://github.com/jesserobbins/greenroom/issues/3
 [#4]: https://github.com/jesserobbins/greenroom/issues/4
+[0.3.1]: https://github.com/jesserobbins/greenroom/releases/tag/v0.3.1
 [0.3.0]: https://github.com/jesserobbins/greenroom/releases/tag/v0.3.0
 [0.2.5-alpha]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.5-alpha
 [0.2.4]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.4
