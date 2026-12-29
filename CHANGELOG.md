@@ -5,7 +5,7 @@ All notable changes to greenroom are recorded here. The format follows
 to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it
 reaches a stable release.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-29
 
 ### Added
 
@@ -418,6 +418,7 @@ behavior may still change.
 [#2]: https://github.com/jesserobbins/greenroom/issues/2
 [#3]: https://github.com/jesserobbins/greenroom/issues/3
 [#4]: https://github.com/jesserobbins/greenroom/issues/4
+[0.3.0]: https://github.com/jesserobbins/greenroom/releases/tag/v0.3.0
 [0.2.5-alpha]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.5-alpha
 [0.2.4]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.4
 [0.2.3]: https://github.com/jesserobbins/greenroom/releases/tag/v0.2.3
