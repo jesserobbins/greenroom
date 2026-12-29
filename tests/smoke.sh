@@ -190,6 +190,29 @@ then
 fi
 ok "check_plugin_configs matches only at path-component boundaries"
 
+# --- 4b. plugin command frontmatter is valid YAML (install validation regression) ---
+# An unquoted value that starts with `[` (argument-hint: [a] [b]) is a YAML flow
+# sequence, so Claude Code rejects the plugin: "did not find expected key".
+# Quote every frontmatter value; parse with a YAML 1.1 parser when one is on PATH.
+cmd_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../commands" && pwd -P)"
+for cf in "$cmd_root"/*.md; do
+  sed -n '2,/^---$/p' "$cf" | grep -v '^---$' | grep -vE '^(description|argument-hint): ".*"$' \
+    && fail "$(basename "$cf"): a frontmatter value is not a double-quoted string: $(basename "$cf")"
+done
+if command -v ruby >/dev/null 2>&1; then
+  ruby -ryaml -e '
+    ok = true
+    ARGV.each do |f|
+      begin
+        YAML.safe_load(File.read(f).split("---")[1])
+      rescue => e
+        puts "#{File.basename(f)}: #{e.message.lines.first}"; ok = false
+      end
+    end
+    exit(ok ? 0 : 1)' "$cmd_root"/*.md || fail "plugin command frontmatter does not parse as YAML"
+fi
+ok "plugin command frontmatter is quoted and parses as YAML"
+
 # --- 5. sync wires workspace + access + map for a multi-repo wrapper (feature) ---
 mkdir -p "$T/multi"
 mkrepo "$T/multi/multi-public"

@@ -1,6 +1,6 @@
 ---
-description: Add a private notes repo alongside an existing public repo (moves the public repo into a wrapper folder and scaffolds <project>-private/ as a sibling)
-argument-hint: [path-to-existing-public-repo] [--name <project>] [--with-private-fork] [--public-name <dir>] [--private-name <dir>]
+description: "Add a private notes repo alongside an existing public repo (moves the public repo into a wrapper folder and scaffolds <project>-private/ as a sibling)"
+argument-hint: "[path-to-existing-public-repo] [--name <project>] [--with-private-fork] [--public-name <dir>] [--private-name <dir>]"
 ---
 
 Invoke the `greenroom` skill and run its `retrofit` subcommand with `$ARGUMENTS`
