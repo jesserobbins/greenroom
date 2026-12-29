@@ -9,7 +9,7 @@ reaches a stable release.
 
 ### Added
 
-- `new` scaffolds `docs/superpowers/specs/` and `docs/superpowers/plans/` in the private repo, and `sync` adds them to an existing one. These are the folders the superpowers plugin writes to.
+- `new` scaffolds `docs/superpowers/specs/` and `docs/superpowers/plans/` in the private repo, and `sync` adds them to an existing one. These are the folders the superpowers plugin writes to. `retrofit` scaffolds them too when it creates a new private repo.
 
 ## [0.2.5-alpha] - 2026-12-16
 
