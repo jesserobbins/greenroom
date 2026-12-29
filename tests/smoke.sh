@@ -909,12 +909,12 @@ echo "$out" | grep -q 'superpowers: specs/, plans/ (added)' || fail "sync summar
 ok "sync adds docs/superpowers/{specs,plans} to an existing private repo"
 # second sync: no change, reported present
 # .claude/ and .git/ are pruned: the grants writer rewrites settings.local.json
-# (identical, add-only content) on every sync, so a whole-tree mtime snapshot
-# flakes on a wall-clock second boundary. The idempotency claim under test is
-# about the doc folders and other repo content.
-before="$(find "$T/spwrap/spwrap-private" \( -name .git -o -name .claude \) -prune -o -type f -exec stat -f %m {} \; | sort)"
+# (identical, add-only content) on every sync, so the snapshot stays scoped to
+# the doc folders and other repo content. It compares content checksums, not
+# mtimes, so a rewrite that lands in the same wall-clock second is still caught.
+before="$(find "$T/spwrap/spwrap-private" \( -name .git -o -name .claude \) -prune -o -type f -exec cksum {} + | sort)"
 out2="$( cd "$T/spwrap/spwrap-public" && "$SCRIPT" sync )"
-after="$(find "$T/spwrap/spwrap-private" \( -name .git -o -name .claude \) -prune -o -type f -exec stat -f %m {} \; | sort)"
+after="$(find "$T/spwrap/spwrap-private" \( -name .git -o -name .claude \) -prune -o -type f -exec cksum {} + | sort)"
 [ "$before" = "$after" ] || fail "second sync rewrote files in the private repo"
 echo "$out2" | grep -q 'superpowers: specs/, plans/ (present)' || fail "second sync does not report present (out: $out2)"
 ok "sync is idempotent for docs/superpowers and reports present"
@@ -927,6 +927,7 @@ out3="$( cd "$T/spwrap/spwrap-public" && "$SCRIPT" sync )"
 [ -f "$T/spwrap/spwrap-private/docs/superpowers/plans/.gitkeep" ] || fail "sync did not restore plans/"
 [ -f "$T/spwrap/spwrap-private/docs/superpowers/specs/.gitkeep" ] || fail "sync did not restore a missing specs/.gitkeep"
 grep -q '^dated$' "$T/spwrap/spwrap-private/docs/superpowers/specs/2026-01-01-x-design.md" || fail "sync disturbed a spec"
+echo "$out3" | grep -q 'superpowers: specs/, plans/ (added)' || fail "partial restore not reported as added (out: $out3)"
 ok "sync restores a missing superpowers subdir and .gitkeep without touching specs"
 # public-only wrapper: no private repo, no superpowers line, exit 0
 mkdir -p "$T/spwrap2"
@@ -971,6 +972,18 @@ echo "$sp5_out" | grep -q 'superpowers: specs/, plans/ (present)' \
 [ -f "$T/spwrap5/demo/demo-private/docs/superpowers/specs/.gitkeep" ] \
   || fail "private-canonical wrapper is missing the superpowers specs folder"
 ok "sync reports the superpowers folders in a private-canonical wrapper"
+# legacy plain private/ dir: the name-convention fallback gets the folders too
+mkdir -p "$T/spwrap6"
+mkrepo "$T/spwrap6/x-public"
+mkrepo "$T/spwrap6/private"
+sp6_out="$("$SCRIPT" sync --wrapper "$T/spwrap6" 2>&1)" \
+  || fail "spwrap6: legacy private/ sync exited non-zero (out: $sp6_out)"
+for sub in docs/superpowers/specs docs/superpowers/plans; do
+  [ -f "$T/spwrap6/private/$sub/.gitkeep" ] || fail "sync did not add $sub/.gitkeep to a legacy private/ dir"
+done
+echo "$sp6_out" | grep -q 'superpowers: specs/, plans/ (added)' \
+  || fail "legacy private/ sync summary lacks the added line (out: $sp6_out)"
+ok "sync adds docs/superpowers to a legacy private/ dir"
 
 # --- 24. GREENROOM_ROOT boundary: a wrapper above the boundary is refused ---
 mkdir -p "$T/below/proj"

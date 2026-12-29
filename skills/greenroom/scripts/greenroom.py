@@ -1306,18 +1306,21 @@ def write_private_scaffold(
 def ensure_superpowers_dirs(private_dir: Path) -> list[str]:
     """Create the superpowers doc folders under the private repo if absent.
 
-    Idempotent: returns the relative paths it created (empty when all
-    existed) and never touches an existing .gitkeep.
+    Returns the relative paths of anything it created — a folder or a
+    .gitkeep restored inside an existing folder — and is empty when
+    everything already existed. Counting a .gitkeep repair as created is
+    what makes sync report `(added)`, so the user sees why an untracked
+    .gitkeep appeared. Existing folders and .gitkeeps are never touched.
     """
     created: list[str] = []
     for sub in SUPERPOWERS_SUBDIRS:
         d = private_dir / sub
         if not d.exists():
             d.mkdir(parents=True, exist_ok=True)
-            created.append(sub)
         keep = d / ".gitkeep"
         if not keep.exists():
             keep.touch()
+            created.append(sub)
     return created
 
 
@@ -1828,7 +1831,7 @@ def cmd_sync(args: argparse.Namespace) -> None:
         try:
             sp_created = ensure_superpowers_dirs(private_dir)
         except OSError as e:
-            warn(f"superpowers folders not created in {private_dir.name}: {e}")
+            warn(f"superpowers folders not fully created in {private_dir.name}: {e}")
             sys.exit(1)
         superpowers_state = "added" if sp_created else "present"
 
