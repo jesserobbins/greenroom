@@ -51,6 +51,8 @@ npx skills add jesserobbins/greenroom
 
 The install copies the whole skill directory: `SKILL.md`, the script, and the templates. greenroom then works with no other configuration. Invoke it as `/greenroom`, or describe what you want.
 
+The same skill is also in [Jesse's catalog on skills.sh](https://skills.sh/jesserobbins/skills): `npx skills add jesserobbins/skills --skill greenroom` installs the identical copy, refreshed from each release, so it can lag a release. This repo is still the source, and issues and edits go here.
+
 ### As a Claude Code plugin (recommended for Claude Code)
 
 ```

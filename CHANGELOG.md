@@ -10,6 +10,7 @@ reaches a stable release.
 ### Added
 
 - `new` scaffolds `docs/superpowers/specs/` and `docs/superpowers/plans/` in the private repo, and `sync` adds them to an existing one. These are the folders the superpowers plugin writes to. `retrofit` scaffolds them too when it creates a new private repo.
+- The README lists the skills.sh catalog install path, `npx skills add jesserobbins/skills --skill greenroom`, beside the source-repo install. The catalog copy is identical and refreshes from each release.
 
 ## [0.2.5-alpha] - 2026-12-16
 
