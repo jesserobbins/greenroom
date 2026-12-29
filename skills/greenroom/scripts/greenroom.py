@@ -1806,6 +1806,21 @@ def cmd_sync(args: argparse.Namespace) -> None:
     if canonical not in repos:
         die(f"canonical '{canonical}' is not a repo under {wrapper}; choices: {', '.join(repos)}")
 
+    # Superpowers doc folders: created before any other write, so an
+    # unwritable private repo warns and exits here instead of surfacing
+    # later as a raw OSError from a per-repo write (e.g. the .claude/
+    # grants mkdir). Canonical private repo only; no line when the
+    # wrapper has none.
+    superpowers_state: Optional[str] = None
+    private_dir = _find_existing_private(wrapper, project_name, wrapper / canonical)
+    if private_dir is not None:
+        try:
+            sp_created = ensure_superpowers_dirs(private_dir)
+        except OSError as e:
+            warn(f"superpowers folders not created in {private_dir.name}: {e}")
+            sys.exit(1)
+        superpowers_state = "added" if sp_created else "present"
+
     migrate_claude_to_agents(wrapper, project_name, repos, canonical)  # legacy layout migration
 
     if should_write_workspace(wrapper, getattr(args, "workspace", None)):
@@ -1837,6 +1852,8 @@ def cmd_sync(args: argparse.Namespace) -> None:
     info(f"  AGENTS.md:  {agents_path} ({agents_state})")
     info(f"  CLAUDE.md:  {claude_path} ({claude_state}) [Claude adapter]")
     info(f"  .gemini/settings.json: {gemini_path} ({gemini_state}) [Gemini adapter]")
+    if superpowers_state is not None:
+        info(f"  superpowers: specs/, plans/ ({superpowers_state})")
     if readme_state == "skipped":
         info(f"  note: {readme_path} has no greenroom markers; left it alone. "
              "Delete it (or paste the map block in) to have sync manage it.")

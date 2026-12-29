@@ -889,6 +889,60 @@ rm -f "$T/realwrap/.greenroom"
 [ "$rc" -eq 0 ] || fail "sentinel-only wrapper no longer recognized on re-sync"
 ok "greenroom sentinel workspace qualifies a wrapper on its own"
 
+# --- 23b. sync adds docs/superpowers/{specs,plans} to an existing private repo (feature) ---
+mkdir -p "$T/spwrap"
+mkrepo "$T/spwrap/spwrap-public"
+mkrepo "$T/spwrap/spwrap-private"
+mkdir -p "$T/spwrap/spwrap-private/docs"
+echo "keep me" > "$T/spwrap/spwrap-private/docs/existing-design.md"
+out="$( cd "$T/spwrap/spwrap-public" && "$SCRIPT" sync )"
+for sub in docs/superpowers/specs docs/superpowers/plans; do
+  [ -f "$T/spwrap/spwrap-private/$sub/.gitkeep" ] || fail "sync did not add $sub/.gitkeep"
+done
+grep -q '^keep me$' "$T/spwrap/spwrap-private/docs/existing-design.md" || fail "sync disturbed an existing docs file"
+echo "$out" | grep -q 'superpowers: specs/, plans/ (added)' || fail "sync summary lacks the added line (out: $out)"
+ok "sync adds docs/superpowers/{specs,plans} to an existing private repo"
+# second sync: no change, reported present
+# .claude/ and .git/ are pruned: the grants writer rewrites settings.local.json
+# (identical, add-only content) on every sync, so a whole-tree mtime snapshot
+# flakes on a wall-clock second boundary. The idempotency claim under test is
+# about the doc folders and other repo content.
+before="$(find "$T/spwrap/spwrap-private" \( -name .git -o -name .claude \) -prune -o -type f -exec stat -f %m {} \; | sort)"
+out2="$( cd "$T/spwrap/spwrap-public" && "$SCRIPT" sync )"
+after="$(find "$T/spwrap/spwrap-private" \( -name .git -o -name .claude \) -prune -o -type f -exec stat -f %m {} \; | sort)"
+[ "$before" = "$after" ] || fail "second sync rewrote files in the private repo"
+echo "$out2" | grep -q 'superpowers: specs/, plans/ (present)' || fail "second sync does not report present (out: $out2)"
+ok "sync is idempotent for docs/superpowers and reports present"
+# partial: specs/ exists with a file, plans/ missing, specs/.gitkeep missing
+mkdir -p "$T/spwrap/spwrap-private/docs/superpowers/specs"
+rm -rf "$T/spwrap/spwrap-private/docs/superpowers/plans"
+rm -f "$T/spwrap/spwrap-private/docs/superpowers/specs/.gitkeep"
+echo "dated" > "$T/spwrap/spwrap-private/docs/superpowers/specs/2026-01-01-x-design.md"
+out3="$( cd "$T/spwrap/spwrap-public" && "$SCRIPT" sync )"
+[ -f "$T/spwrap/spwrap-private/docs/superpowers/plans/.gitkeep" ] || fail "sync did not restore plans/"
+[ -f "$T/spwrap/spwrap-private/docs/superpowers/specs/.gitkeep" ] || fail "sync did not restore a missing specs/.gitkeep"
+grep -q '^dated$' "$T/spwrap/spwrap-private/docs/superpowers/specs/2026-01-01-x-design.md" || fail "sync disturbed a spec"
+ok "sync restores a missing superpowers subdir and .gitkeep without touching specs"
+# public-only wrapper: no private repo, no superpowers line, exit 0
+mkdir -p "$T/spwrap2"
+mkrepo "$T/spwrap2/spwrap2-public"
+# --wrapper names it explicitly: with no marker, sentinel, or -private
+# sibling, walk-up detection rightly refuses a bare repo parent (test 21/22).
+out4="$( cd "$T/spwrap2/spwrap2-public" && "$SCRIPT" sync --wrapper "$T/spwrap2" )" && rc=0 || rc=$?
+[ "$rc" -eq 0 ] || fail "public-only wrapper sync failed (rc $rc)"
+echo "$out4" | grep -q 'superpowers' && fail "public-only wrapper printed a superpowers line" || true
+ok "sync on a public-only wrapper prints no superpowers line"
+# unwritable private repo: warn, exit non-zero
+mkdir -p "$T/spwrap3"
+mkrepo "$T/spwrap3/spwrap3-public"
+mkrepo "$T/spwrap3/spwrap3-private"
+chmod a-w "$T/spwrap3/spwrap3-private"
+out5="$( cd "$T/spwrap3/spwrap3-public" && "$SCRIPT" sync 2>&1 )" && rc=0 || rc=$?
+chmod u+w "$T/spwrap3/spwrap3-private"
+[ "$rc" -ne 0 ] || fail "sync succeeded despite an unwritable private repo (out: $out5)"
+echo "$out5" | grep -q 'superpowers' || fail "unwritable private repo produced no superpowers warning (out: $out5)"
+ok "sync warns and exits non-zero when the private repo cannot take the superpowers folders"
+
 # --- 24. GREENROOM_ROOT boundary: a wrapper above the boundary is refused ---
 mkdir -p "$T/below/proj"
 mkrepo "$T/below/proj/proj-public"
