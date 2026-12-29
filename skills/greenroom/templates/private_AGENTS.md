@@ -13,6 +13,8 @@ This repo holds material that is under version control but never published: desi
 ## Layout
 
 - `docs/` -- design docs, RFCs, ADR drafts
+- `docs/superpowers/specs/` -- designs from brainstorming, dated `YYYY-MM-DD-<topic>-design.md`
+- `docs/superpowers/plans/` -- plans from writing-plans, dated `YYYY-MM-DD-<topic>.md`
 - `notes/` -- dated working notes (`YYYY-MM-DD-topic.md`)
 - `drafts/` -- PR/issue/blog drafts before publication
 - `reviews/` -- private notes on PRs (own pre-merge thinking, contributor PRs)
@@ -21,7 +23,7 @@ This repo holds material that is under version control but never published: desi
 ## Conventions
 
 - Reference public artifacts by GitHub URL (commit SHA or PR number), not by local path. A URL stays correct after a rename, and after a clone to a different machine.
-- Date-prefix working notes. Leave design docs unprefixed, so that `ls docs/` reads as a table of contents.
+- Date-prefix working notes. Leave design docs unprefixed, so that `ls docs/` reads as a table of contents. The dated superpowers files in `docs/superpowers/` are the exception: their date prefix is the convention.
 - If a design doc matters enough to cite from a public PR, **publish it**. Put the doc, or a redacted version, into `../{{PUBLIC_DIR_NAME}}/docs/` and link to it there. Never link a public artifact to a path in this repo.
 
 ## Leak hygiene

@@ -5,6 +5,12 @@ All notable changes to greenroom are recorded here. The format follows
 to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it
 reaches a stable release.
 
+## [Unreleased]
+
+### Added
+
+- `new` scaffolds `docs/superpowers/specs/` and `docs/superpowers/plans/` in the private repo, and `sync` adds them to an existing one. These are the folders the superpowers plugin writes to.
+
 ## [0.2.5-alpha] - 2026-12-16
 
 ### Fixed

@@ -454,6 +454,11 @@ grep -q '## Commit messages' "$w/AGENTS.md" \
   || fail "wrapper AGENTS.md lacks the commit-message section"
 ok "wrapper AGENTS.md carries the tool table and commit-message hint"
 
+grep -q 'docs/superpowers/specs/' "$w/agtest-private/AGENTS.md" || fail "private AGENTS.md does not list docs/superpowers/specs/"
+grep -q 'docs/superpowers/plans/' "$w/agtest-private/AGENTS.md" || fail "private AGENTS.md does not list docs/superpowers/plans/"
+grep -q 'docs/superpowers/specs/' "$w/agtest-private/README.md" || fail "private README.md does not list docs/superpowers/specs/"
+ok "private templates list docs/superpowers/{specs,plans}"
+
 # --- 10. Gemini adapter sets contextFileName = AGENTS.md ---
 gf="$w/.gemini/settings.json"
 [ -f "$gf" ] || fail "new did not write .gemini/settings.json"

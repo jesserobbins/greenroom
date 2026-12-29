@@ -24,6 +24,8 @@ greenroom keeps that work under git, in a **private** repo that sits right besid
 └── <project>-private/          # private notes repo (a separate private GitHub repo: the green room)
     ├── AGENTS.md  # private-side orientation
     ├── docs/      # design docs, RFCs, ADR drafts
+    │   ├── superpowers/specs/  # dated designs from brainstorming
+    │   └── superpowers/plans/  # dated plans from writing-plans
     ├── notes/     # dated working notes
     ├── drafts/    # PR/issue/blog drafts
     ├── reviews/   # private notes on PRs
