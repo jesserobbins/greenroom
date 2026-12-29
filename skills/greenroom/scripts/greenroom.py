@@ -36,6 +36,7 @@ SKILL_DIR = SCRIPT_DIR.parent
 TEMPLATES_DIR = SKILL_DIR / "templates"
 
 PRIVATE_SUBDIRS = ["docs", "notes", "drafts", "reviews", "research"]
+SUPERPOWERS_SUBDIRS: list[str] = ["docs/superpowers/specs", "docs/superpowers/plans"]
 
 # Branch-name prefixes whose unmerged tips signal private-bound work.
 # Retroactive heuristic: files reachable from these refs but not from the
@@ -1299,6 +1300,29 @@ def write_private_scaffold(
         d.mkdir()
         (d / ".gitkeep").touch()
 
+    ensure_superpowers_dirs(private_dir)
+
+
+def ensure_superpowers_dirs(private_dir: Path) -> list[str]:
+    """Create the superpowers doc folders under the private repo if absent.
+
+    Returns the relative paths of anything it created — a folder or a
+    .gitkeep restored inside an existing folder — and is empty when
+    everything already existed. Counting a .gitkeep repair as created is
+    what makes sync report `(added)`, so the user sees why an untracked
+    .gitkeep appeared. Existing folders and .gitkeeps are never touched.
+    """
+    created: list[str] = []
+    for sub in SUPERPOWERS_SUBDIRS:
+        d = private_dir / sub
+        if not d.exists():
+            d.mkdir(parents=True, exist_ok=True)
+        keep = d / ".gitkeep"
+        if not keep.exists():
+            keep.touch()
+            created.append(sub)
+    return created
+
 
 def check_plugin_configs(old_path: Path) -> list[Path]:
     """Return list of Claude Code config files referencing the old repo path."""
@@ -1785,6 +1809,32 @@ def cmd_sync(args: argparse.Namespace) -> None:
     if canonical not in repos:
         die(f"canonical '{canonical}' is not a repo under {wrapper}; choices: {', '.join(repos)}")
 
+    # Superpowers doc folders: created before any other write, so an
+    # unwritable private repo warns and exits here instead of surfacing
+    # later as a raw OSError from a per-repo write (e.g. the .claude/
+    # grants mkdir). The configured private repo wins -- role evidence in
+    # its own AGENTS.md reveals a custom `--private-name` no suffix would,
+    # and covers a private-canonical wrapper, where the name-convention
+    # lookup's src exclusion would hide the private repo (it IS the
+    # canonical). The convention lookup stays as the fallback for legacy
+    # `private/` dirs and hand-edited scaffolds; no line when the wrapper
+    # has no private repo at all.
+    superpowers_state: Optional[str] = None
+    configured_private, _configured_public = _configured_roles(
+        wrapper, repos, project_name
+    )
+    if configured_private is not None:
+        private_dir = wrapper / configured_private
+    else:
+        private_dir = _find_existing_private(wrapper, project_name, wrapper / canonical)
+    if private_dir is not None:
+        try:
+            sp_created = ensure_superpowers_dirs(private_dir)
+        except OSError as e:
+            warn(f"superpowers folders not fully created in {private_dir.name}: {e}")
+            sys.exit(1)
+        superpowers_state = "added" if sp_created else "present"
+
     migrate_claude_to_agents(wrapper, project_name, repos, canonical)  # legacy layout migration
 
     if should_write_workspace(wrapper, getattr(args, "workspace", None)):
@@ -1816,6 +1866,8 @@ def cmd_sync(args: argparse.Namespace) -> None:
     info(f"  AGENTS.md:  {agents_path} ({agents_state})")
     info(f"  CLAUDE.md:  {claude_path} ({claude_state}) [Claude adapter]")
     info(f"  .gemini/settings.json: {gemini_path} ({gemini_state}) [Gemini adapter]")
+    if superpowers_state is not None:
+        info(f"  superpowers: specs/, plans/ ({superpowers_state})")
     if readme_state == "skipped":
         info(f"  note: {readme_path} has no greenroom markers; left it alone. "
              "Delete it (or paste the map block in) to have sync manage it.")

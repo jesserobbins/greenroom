@@ -437,6 +437,11 @@ w="$T/agtest/agtest"
 [ -f "$w/agtest-private/AGENTS.md" ] || fail "new did not write per-repo private AGENTS.md"
 ok "core writes wrapper AGENTS.md and per-repo private AGENTS.md"
 
+for sub in docs/superpowers/specs docs/superpowers/plans; do
+  [ -f "$w/agtest-private/$sub/.gitkeep" ] || fail "new did not scaffold $sub/.gitkeep in the private repo"
+done
+ok "new scaffolds docs/superpowers/{specs,plans} with .gitkeep"
+
 # --- 9. Claude pointer is exactly '@AGENTS.md' ---
 cm="$w/CLAUDE.md"
 [ -f "$cm" ] || fail "new did not write wrapper CLAUDE.md"
@@ -448,6 +453,11 @@ grep -q '## What each tool reads' "$w/AGENTS.md" \
 grep -q '## Commit messages' "$w/AGENTS.md" \
   || fail "wrapper AGENTS.md lacks the commit-message section"
 ok "wrapper AGENTS.md carries the tool table and commit-message hint"
+
+grep -q 'docs/superpowers/specs/' "$w/agtest-private/AGENTS.md" || fail "private AGENTS.md does not list docs/superpowers/specs/"
+grep -q 'docs/superpowers/plans/' "$w/agtest-private/AGENTS.md" || fail "private AGENTS.md does not list docs/superpowers/plans/"
+grep -q 'docs/superpowers/specs/' "$w/agtest-private/README.md" || fail "private README.md does not list docs/superpowers/specs/"
+ok "private templates list docs/superpowers/{specs,plans}"
 
 # --- 10. Gemini adapter sets contextFileName = AGENTS.md ---
 gf="$w/.gemini/settings.json"
@@ -883,6 +893,97 @@ rm -f "$T/realwrap/.greenroom"
 ( cd "$T/realwrap/realwrap-public" && "$SCRIPT" sync --workspace ) >/dev/null 2>&1 && rc=0 || rc=$?
 [ "$rc" -eq 0 ] || fail "sentinel-only wrapper no longer recognized on re-sync"
 ok "greenroom sentinel workspace qualifies a wrapper on its own"
+
+# --- 23b. sync adds docs/superpowers/{specs,plans} to an existing private repo (feature) ---
+mkdir -p "$T/spwrap"
+mkrepo "$T/spwrap/spwrap-public"
+mkrepo "$T/spwrap/spwrap-private"
+mkdir -p "$T/spwrap/spwrap-private/docs"
+echo "keep me" > "$T/spwrap/spwrap-private/docs/existing-design.md"
+out="$( cd "$T/spwrap/spwrap-public" && "$SCRIPT" sync )"
+for sub in docs/superpowers/specs docs/superpowers/plans; do
+  [ -f "$T/spwrap/spwrap-private/$sub/.gitkeep" ] || fail "sync did not add $sub/.gitkeep"
+done
+grep -q '^keep me$' "$T/spwrap/spwrap-private/docs/existing-design.md" || fail "sync disturbed an existing docs file"
+echo "$out" | grep -q 'superpowers: specs/, plans/ (added)' || fail "sync summary lacks the added line (out: $out)"
+ok "sync adds docs/superpowers/{specs,plans} to an existing private repo"
+# second sync: no change, reported present
+# .claude/ and .git/ are pruned: the grants writer rewrites settings.local.json
+# (identical, add-only content) on every sync, so the snapshot stays scoped to
+# the doc folders and other repo content. It compares content checksums, not
+# mtimes, so a rewrite that lands in the same wall-clock second is still caught.
+before="$(find "$T/spwrap/spwrap-private" \( -name .git -o -name .claude \) -prune -o -type f -exec cksum {} + | sort)"
+out2="$( cd "$T/spwrap/spwrap-public" && "$SCRIPT" sync )"
+after="$(find "$T/spwrap/spwrap-private" \( -name .git -o -name .claude \) -prune -o -type f -exec cksum {} + | sort)"
+[ "$before" = "$after" ] || fail "second sync rewrote files in the private repo"
+echo "$out2" | grep -q 'superpowers: specs/, plans/ (present)' || fail "second sync does not report present (out: $out2)"
+ok "sync is idempotent for docs/superpowers and reports present"
+# partial: specs/ exists with a file, plans/ missing, specs/.gitkeep missing
+mkdir -p "$T/spwrap/spwrap-private/docs/superpowers/specs"
+rm -rf "$T/spwrap/spwrap-private/docs/superpowers/plans"
+rm -f "$T/spwrap/spwrap-private/docs/superpowers/specs/.gitkeep"
+echo "dated" > "$T/spwrap/spwrap-private/docs/superpowers/specs/2026-01-01-x-design.md"
+out3="$( cd "$T/spwrap/spwrap-public" && "$SCRIPT" sync )"
+[ -f "$T/spwrap/spwrap-private/docs/superpowers/plans/.gitkeep" ] || fail "sync did not restore plans/"
+[ -f "$T/spwrap/spwrap-private/docs/superpowers/specs/.gitkeep" ] || fail "sync did not restore a missing specs/.gitkeep"
+grep -q '^dated$' "$T/spwrap/spwrap-private/docs/superpowers/specs/2026-01-01-x-design.md" || fail "sync disturbed a spec"
+echo "$out3" | grep -q 'superpowers: specs/, plans/ (added)' || fail "partial restore not reported as added (out: $out3)"
+ok "sync restores a missing superpowers subdir and .gitkeep without touching specs"
+# public-only wrapper: no private repo, no superpowers line, exit 0
+mkdir -p "$T/spwrap2"
+mkrepo "$T/spwrap2/spwrap2-public"
+# --wrapper names it explicitly: with no marker, sentinel, or -private
+# sibling, walk-up detection rightly refuses a bare repo parent (test 21/22).
+out4="$( cd "$T/spwrap2/spwrap2-public" && "$SCRIPT" sync --wrapper "$T/spwrap2" )" && rc=0 || rc=$?
+[ "$rc" -eq 0 ] || fail "public-only wrapper sync failed (rc $rc)"
+echo "$out4" | grep -q 'superpowers' && fail "public-only wrapper printed a superpowers line" || true
+ok "sync on a public-only wrapper prints no superpowers line"
+# unwritable private repo: warn, exit non-zero
+mkdir -p "$T/spwrap3"
+mkrepo "$T/spwrap3/spwrap3-public"
+mkrepo "$T/spwrap3/spwrap3-private"
+chmod a-w "$T/spwrap3/spwrap3-private"
+out5="$( cd "$T/spwrap3/spwrap3-public" && "$SCRIPT" sync 2>&1 )" && rc=0 || rc=$?
+chmod u+w "$T/spwrap3/spwrap3-private"
+[ "$rc" -ne 0 ] || fail "sync succeeded despite an unwritable private repo (out: $out5)"
+echo "$out5" | grep -q 'superpowers' || fail "unwritable private repo produced no superpowers warning (out: $out5)"
+ok "sync warns and exits non-zero when the private repo cannot take the superpowers folders"
+# custom --private-name: the configured private repo (role evidence in its
+# AGENTS.md, no -private suffix to reveal it) gets the folders too
+mkdir -p "$T/spwrap4"
+"$SCRIPT" new demo --parent "$T/spwrap4" --private-name notes >/dev/null
+rm -rf "$T/spwrap4/demo/notes/docs/superpowers"
+sp4_out="$("$SCRIPT" sync --wrapper "$T/spwrap4/demo" 2>&1)" \
+  || fail "spwrap4: custom --private-name sync exited non-zero (out: $sp4_out)"
+for sub in docs/superpowers/specs docs/superpowers/plans; do
+  [ -f "$T/spwrap4/demo/notes/$sub/.gitkeep" ] || fail "sync did not add $sub/.gitkeep to a custom --private-name repo"
+done
+echo "$sp4_out" | grep -q 'superpowers: specs/, plans/ (added)' \
+  || fail "custom --private-name sync summary lacks the added line (out: $sp4_out)"
+ok "sync adds the superpowers folders to a custom --private-name private repo"
+# private-canonical wrapper: the canonical IS the configured private repo;
+# the src-exclusion in the name-convention lookup must not hide it
+mkdir -p "$T/spwrap5"
+"$SCRIPT" new demo --parent "$T/spwrap5" >/dev/null
+sp5_out="$("$SCRIPT" sync --wrapper "$T/spwrap5/demo" --canonical demo-private 2>&1)" \
+  || fail "spwrap5: private-canonical sync exited non-zero (out: $sp5_out)"
+echo "$sp5_out" | grep -q 'superpowers: specs/, plans/ (present)' \
+  || fail "private-canonical sync lacks the superpowers present line (out: $sp5_out)"
+[ -f "$T/spwrap5/demo/demo-private/docs/superpowers/specs/.gitkeep" ] \
+  || fail "private-canonical wrapper is missing the superpowers specs folder"
+ok "sync reports the superpowers folders in a private-canonical wrapper"
+# legacy plain private/ dir: the name-convention fallback gets the folders too
+mkdir -p "$T/spwrap6"
+mkrepo "$T/spwrap6/x-public"
+mkrepo "$T/spwrap6/private"
+sp6_out="$("$SCRIPT" sync --wrapper "$T/spwrap6" 2>&1)" \
+  || fail "spwrap6: legacy private/ sync exited non-zero (out: $sp6_out)"
+for sub in docs/superpowers/specs docs/superpowers/plans; do
+  [ -f "$T/spwrap6/private/$sub/.gitkeep" ] || fail "sync did not add $sub/.gitkeep to a legacy private/ dir"
+done
+echo "$sp6_out" | grep -q 'superpowers: specs/, plans/ (added)' \
+  || fail "legacy private/ sync summary lacks the added line (out: $sp6_out)"
+ok "sync adds docs/superpowers to a legacy private/ dir"
 
 # --- 24. GREENROOM_ROOT boundary: a wrapper above the boundary is refused ---
 mkdir -p "$T/below/proj"

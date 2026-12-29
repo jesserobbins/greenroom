@@ -24,6 +24,8 @@ greenroom keeps that work under git, in a **private** repo that sits right besid
 └── <project>-private/          # private notes repo (a separate private GitHub repo: the green room)
     ├── AGENTS.md  # private-side orientation
     ├── docs/      # design docs, RFCs, ADR drafts
+    │   ├── superpowers/specs/  # dated designs from brainstorming
+    │   └── superpowers/plans/  # dated plans from writing-plans
     ├── notes/     # dated working notes
     ├── drafts/    # PR/issue/blog drafts
     ├── reviews/   # private notes on PRs
@@ -48,6 +50,8 @@ npx skills add jesserobbins/greenroom
 ```
 
 The install copies the whole skill directory: `SKILL.md`, the script, and the templates. greenroom then works with no other configuration. Invoke it as `/greenroom`, or describe what you want.
+
+The same skill is also in [Jesse's catalog on skills.sh](https://skills.sh/jesserobbins/skills): `npx skills add jesserobbins/skills --skill greenroom` installs the identical copy, refreshed from each release, so it can lag a release. This repo is still the source, and issues and edits go here.
 
 ### As a Claude Code plugin (recommended for Claude Code)
 

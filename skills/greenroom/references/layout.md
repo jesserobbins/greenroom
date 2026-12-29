@@ -20,6 +20,8 @@
 │   ├── .claude/settings.local.json  # Claude safety-net grant for sibling repos (git-excluded)
 │   ├── README.md
 │   ├── docs/      # design docs, RFCs, ADR drafts
+│   │   ├── superpowers/specs/  # dated designs from brainstorming
+│   │   └── superpowers/plans/  # dated plans from writing-plans
 │   ├── notes/     # dated working notes
 │   ├── drafts/    # PR/issue/blog drafts
 │   ├── reviews/   # private notes on PRs
